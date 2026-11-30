@@ -1,12 +1,21 @@
 # 인프라 드릴
 
-Network, Linux, Kubernetes, OpenShift를 연습하는 한국어 사지선다 퀴즈입니다. 각 문제의 정답 확인 화면에서 해설, 확인 방법, 관련 공식 문서를 볼 수 있습니다.
+Network, Linux, Kubernetes, OpenShift, 정보보안, DB·개발을 연습하는 한국어 사지선다 퀴즈입니다. 각 문제의 정답 확인 화면에서 해설, 확인 방법, 관련 공식 문서를 볼 수 있습니다.
 
 ```bash
 python3 -m http.server 8000 --directory dist
 ```
 
 [로컬 사이트](http://localhost:8000)에서는 브라우저에 기록을 저장합니다. 쿠버네티스 배포에서는 MariaDB에 개인 학습 기록을 저장합니다.
+
+## 문항 출처
+
+네트워크관리사, 리눅스마스터, 정보통신기사, 정보보안기사, 정보처리기사의 공개 검정 안내와 출제기준을 주제 선정에 참고했습니다. 문항과 해설은 직접 작성했으며, 각 해설에서는 해당 기술의 참조 문서를 확인할 수 있습니다.
+
+- [ICQA 네트워크관리사](https://www.icqa.or.kr/cn/page/network)
+- [KAIT 리눅스마스터](https://kait.or.kr/user/MainMenuList.do?cateSeq=5&menuSeq=119&tabId=6)
+- [KCA 정보통신·정보보안 출제기준](https://www.cq.or.kr/qh_cusgm10_001.do)
+- [Q-Net 정보처리기사](https://www.q-net.or.kr/crf005.do?id=crf00503&jmCd=1320)
 
 ## Harbor 이미지 빌드 및 업로드
 
@@ -15,8 +24,8 @@ Git 저장소 루트에서 실행합니다. 이미지 주소와 태그를 변경
 ```bash
 REGISTRY=harbor.lab.local:30772
 IMAGE="$REGISTRY/ocl-project"
-WEB_TAG=1.2.0
-API_TAG=1.2.0
+WEB_TAG=1.3.0
+API_TAG=1.3.0
 
 podman login "$REGISTRY" &&
 podman build -f deploy/frontend.Dockerfile -t "$IMAGE/infra-drill-web:$WEB_TAG" . &&

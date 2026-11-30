@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const categories = ['전체', 'Network', 'Linux', 'Kubernetes', 'OpenShift'];
+const categories = ['전체', 'Network', 'Linux', 'Kubernetes', 'OpenShift', '정보보안', 'DB·개발'];
 const types = ['전체', '이론', '명령어', '옵션', 'YAML', '로그'];
 const goals = [5, 6, 7, 8, 9, 10];
 const key = 'infra-drill-v1';
