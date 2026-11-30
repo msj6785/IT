@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: infra-drill
+resources:
+  - kubernetes.yaml
+images:
+  - name: infra-drill-api
+    newName: harbor.lab.local/ocl-project/infra-drill-api
+    newTag: "1.0.0"
+  - name: infra-drill-web
+    newName: harbor.lab.local/ocl-project/infra-drill-web
+    newTag: "1.0.0"

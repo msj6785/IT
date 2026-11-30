@@ -1,0 +1,174 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: infra-drill-db
+spec:
+  clusterIP: None
+  selector:
+    app: infra-drill-db
+  ports:
+    - port: 3306
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: infra-drill-db
+spec:
+  serviceName: infra-drill-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: infra-drill-db
+  template:
+    metadata:
+      labels:
+        app: infra-drill-db
+    spec:
+      containers:
+        - name: mariadb
+          image: mariadb:11.4
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MARIADB_DATABASE
+              value: infra_drill
+            - name: MARIADB_USER
+              value: infra_drill
+            - name: MARIADB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: infra-drill-config
+                  key: DB_PASSWORD
+            - name: MARIADB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: infra-drill-config
+                  key: MARIADB_ROOT_PASSWORD
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+          startupProbe:
+            exec:
+              command: [healthcheck.sh, --connect, --innodb_initialized]
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            exec:
+              command: [healthcheck.sh, --connect, --innodb_initialized]
+            periodSeconds: 10
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: infra-drill-api
+spec:
+  selector:
+    app: infra-drill-api
+  ports:
+    - port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: infra-drill-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: infra-drill-api
+  template:
+    metadata:
+      labels:
+        app: infra-drill-api
+    spec:
+      imagePullSecrets:
+        - name: harbor-secret
+      containers:
+        - name: api
+          image: infra-drill-api:replace
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DB_HOST
+              value: infra-drill-db
+            - name: DB_NAME
+              value: infra_drill
+            - name: DB_USER
+              value: infra_drill
+            - name: COOKIE_SECURE
+              value: "true"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: infra-drill-config
+                  key: DB_PASSWORD
+            - name: APP_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: infra-drill-config
+                  key: APP_USERNAME
+            - name: APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: infra-drill-config
+                  key: APP_PASSWORD
+            - name: SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: infra-drill-config
+                  key: SESSION_SECRET
+          readinessProbe:
+            httpGet:
+              path: /api/ready
+              port: 8000
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: infra-drill-web
+spec:
+  selector:
+    app: infra-drill-web
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: infra-drill-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: infra-drill-web
+  template:
+    metadata:
+      labels:
+        app: infra-drill-web
+    spec:
+      imagePullSecrets:
+        - name: harbor-secret
+      containers:
+        - name: web
+          image: infra-drill-web:replace
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
