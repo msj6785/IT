@@ -15,8 +15,8 @@ Git 저장소 루트에서 실행합니다. 이미지 주소와 태그를 변경
 ```bash
 REGISTRY=harbor.lab.local:30772
 IMAGE="$REGISTRY/ocl-project"
-WEB_TAG=1.1.1
-API_TAG=1.1.0
+WEB_TAG=1.2.0
+API_TAG=1.2.0
 
 podman login "$REGISTRY" &&
 podman build -f deploy/frontend.Dockerfile -t "$IMAGE/infra-drill-web:$WEB_TAG" . &&
@@ -68,3 +68,7 @@ kubectl -n infra-drill get pods,pvc,svc
 이전에 생성한 앱 전용 Ingress와 TLS Secret은 `kubectl -n infra-drill delete ingress infra-drill --ignore-not-found` 및 `kubectl -n infra-drill delete secret infra-drill-tls --ignore-not-found`로 정리합니다.
 
 문제를 추가할 때는 `dist/question-ids.json`의 끝에 같은 순서로 고유 ID를 추가하고 두 이미지를 같은 릴리스로 빌드합니다.
+
+## 복습 일정
+
+한국 시간 기준으로 답을 제출한 뒤 1일 → 2일 → 3일 → 7일 간격으로 복습합니다. 이후 간격은 7일입니다. 정답 여부와 관계없이 제출을 기준으로 계산하며, 놓친 복습은 다음 접속 시 계속 출제됩니다. 오늘 복습할 문제는 새 문제보다 먼저 표시됩니다. 일정은 기존 풀이 기록으로 계산합니다.
