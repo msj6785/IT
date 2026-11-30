@@ -22,17 +22,17 @@ class Change(BaseModel):
     id: str = ""
     correct: bool = False
     saved: bool = False
-    goal: int = Field(default=5, ge=5, le=10)
+    goal: int = Field(default=5, ge=5, le=50)
 
 
 class Day(BaseModel):
     answers: dict[str, bool]
     checked: bool
-    goal: int = Field(ge=5, le=10)
+    goal: int = Field(ge=5, le=50)
 
 
 class State(BaseModel):
-    goal: int = Field(ge=5, le=10)
+    goal: int = Field(ge=5, le=50)
     saved: list[str]
     days: dict[str, Day]
 
@@ -83,6 +83,11 @@ def empty():
     return {"goal": 5, "saved": [], "days": {}}
 
 
+def normalize_goal(goal):
+    # The previous UI allowed every integer from 5 through 10.
+    return max(5, min(50, ((goal + 4) // 5) * 5))
+
+
 def mark(state, day):
     if not day["checked"]:
         day["goal"] = state["goal"]
@@ -91,7 +96,10 @@ def mark(state, day):
 
 def change_state(state, change):
     today = datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
+    state["goal"] = normalize_goal(state["goal"])
     if change.action == "goal":
+        if change.goal % 5:
+            raise HTTPException(422, "목표는 5문제 단위로 설정하세요.")
         state["goal"] = change.goal
         if today in state["days"]:
             mark(state, state["days"][today])
@@ -112,7 +120,7 @@ def change_state(state, change):
 def merge_state(state, imported):
     incoming = imported.model_dump()
     if not state["days"] and not state["saved"] and state["goal"] == 5:
-        state["goal"] = incoming["goal"]
+        state["goal"] = normalize_goal(incoming["goal"])
     state["saved"] = list(dict.fromkeys(state["saved"] + [
         item for item in incoming["saved"] if item in QUESTION_IDS
     ]))
@@ -153,7 +161,9 @@ def load(response: Response):
     with database() as cursor:
         cursor.execute("SELECT payload FROM learning_state WHERE username = %s", (ACCOUNT,))
         row = cursor.fetchone()
-    return json.loads(row[0]) if row else empty()
+    state = json.loads(row[0]) if row else empty()
+    state["goal"] = normalize_goal(state["goal"])
+    return state
 
 
 @app.post("/api/state")

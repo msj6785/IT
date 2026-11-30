@@ -1,6 +1,6 @@
 # 인프라 드릴
 
-Network, Linux, Kubernetes, OpenShift, 정보보안, DB·개발을 연습하는 한국어 사지선다 퀴즈입니다. 각 문제의 정답 확인 화면에서 해설, 확인 방법, 관련 공식 문서를 볼 수 있습니다.
+Network, Linux, Kubernetes, OpenShift를 분야별 250문제씩 연습하는 한국어 사지선다 퀴즈입니다. 각 문제의 정답 확인 화면에서 해설, 확인 방법, 관련 공식 문서를 볼 수 있습니다.
 
 ```bash
 python3 -m http.server 8000 --directory dist
@@ -24,8 +24,8 @@ Git 저장소 루트에서 실행합니다. 이미지 주소와 태그를 변경
 ```bash
 REGISTRY=harbor.lab.local:30772
 IMAGE="$REGISTRY/ocl-project"
-WEB_TAG=1.3.0
-API_TAG=1.3.0
+WEB_TAG=1.4.0
+API_TAG=1.4.0
 
 podman login "$REGISTRY" &&
 podman build -f deploy/frontend.Dockerfile -t "$IMAGE/infra-drill-web:$WEB_TAG" . &&
@@ -77,6 +77,10 @@ kubectl -n infra-drill get pods,pvc,svc
 이전에 생성한 앱 전용 Ingress와 TLS Secret은 `kubectl -n infra-drill delete ingress infra-drill --ignore-not-found` 및 `kubectl -n infra-drill delete secret infra-drill-tls --ignore-not-found`로 정리합니다.
 
 문제를 추가할 때는 `dist/question-ids.json`의 끝에 같은 순서로 고유 ID를 추가하고 두 이미지를 같은 릴리스로 빌드합니다.
+
+## 일일 학습 목표
+
+일일 목표는 5문제부터 50문제까지 5문제 단위로 선택합니다. 기존 목표가 6~9문제였다면 현재 목표는 10문제로 올림합니다. 완료된 출석과 과거 풀이 이력은 당시 값으로 보관합니다.
 
 ## 복습 일정
 

@@ -1,7 +1,10 @@
 const $ = id => document.getElementById(id);
-const categories = ['전체', 'Network', 'Linux', 'Kubernetes', 'OpenShift', '정보보안', 'DB·개발'];
+const categories = ['전체', 'Network', 'Linux', 'Kubernetes', 'OpenShift'];
 const types = ['전체', '이론', '명령어', '옵션', 'YAML', '로그'];
-const goals = [5, 6, 7, 8, 9, 10];
+const goals = Array.from({length:10}, (_, index) => (index + 1) * 5);
+const sessionSizes = [5, 6, 7, 8, 9, 10];
+const normalizeGoal = value => Math.max(5, Math.min(50, Math.ceil(value / 5) * 5));
+const activeQuestion = id => categories.includes(questions[id]?.[0]);
 const key = 'infra-drill-v1';
 const formatter = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'});
 const dateKey = (date = new Date()) => formatter.format(date);
@@ -14,6 +17,7 @@ const workspace = document.querySelector('.workspace');
 const status = $('storage-status');
 
 try { data = JSON.parse(localStorage.getItem(key)) || fresh(); } catch {}
+data.goal = normalizeGoal(data.goal);
 async function api(path, body) {
   const config = body === undefined ? {} : {
     method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
@@ -33,6 +37,7 @@ function convertState(state, getId) {
 function loadRemote(state) {
   const ids = new Map(questionIds.map((id, index) => [id,index]));
   data = convertState(state, id => ids.get(id));
+  data.goal = normalizeGoal(data.goal);
 }
 async function runRemote(operation) {
   if (pending) return;
@@ -68,7 +73,7 @@ function stats() {
   const correct = answers.filter(Boolean).length;
   const target = day.checked ? day.goal : data.goal;
   $('date').textContent = new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'full'}).format();
-  $('saved-count').textContent = data.saved.length;
+  $('saved-count').textContent = data.saved.filter(activeQuestion).length;
   $('count').textContent = answers.length;
   $('total').textContent = '/ ' + target + ' 문제';
   $('progress').max = target;
@@ -111,7 +116,7 @@ $('goal').onchange = event => {
 };
 function filteredQuestions() {
   return questions.map((_, id) => id).filter(id =>
-    (category === '전체' || questions[id][0] === category) &&
+    activeQuestion(id) && (category === '전체' || questions[id][0] === category) &&
     (type === '전체' || questions[id][1] === type)
   );
 }
@@ -134,7 +139,7 @@ const choiceOrder = questions.map(() => {
 });
 const optionsSelect = (values, value) => values.map(v => '<option'+(v===value?' selected':'')+'>'+v+'</option>').join('');
 function filters() {
-  return '<div class="filters"><div class="tabs" aria-label="분야">'+categories.map(cat => '<button class="tab '+(cat===category?'active':'')+'" aria-pressed="'+(cat===category)+'" data-category="'+cat+'">'+cat+'</button>').join('')+'</div><div class="tabs"><select id="type" aria-label="유형">'+optionsSelect(types,type)+'</select><select id="mode" aria-label="풀이 분량"><option value="0">무제한</option>'+goals.map(g=>'<option value="'+g+'"'+(String(g)===mode?' selected':'')+'>'+g+'문제씩</option>').join('')+'</select></div></div>';
+  return '<div class="filters"><div class="tabs" aria-label="분야">'+categories.map(cat => '<button class="tab '+(cat===category?'active':'')+'" aria-pressed="'+(cat===category)+'" data-category="'+cat+'">'+cat+'</button>').join('')+'</div><div class="tabs"><select id="type" aria-label="유형">'+optionsSelect(types,type)+'</select><select id="mode" aria-label="풀이 분량"><option value="0">무제한</option>'+sessionSizes.map(g=>'<option value="'+g+'"'+(String(g)===mode?' selected':'')+'>'+g+'문제씩</option>').join('')+'</select></div></div>';
 }
 function quiz() {
   const id = queue[cursor];
@@ -160,9 +165,10 @@ function quiz() {
   return top+'<section class="card question"><div class="question-top"><div><span class="pill mint">'+cat+'</span><span class="pill">'+tag+'</span></div><span class="counter">'+(review?'즐겨찾기 복습':(!answered && nextReview?'복습 · ':'')+'문제 '+(cursor+1)+' / '+queue.length)+'</span><button class="star '+(saved?'on':'')+'" data-action="star" aria-pressed="'+saved+'" aria-label="'+(saved?'즐겨찾기 해제':'즐겨찾기 추가')+'">'+(saved?'★':'☆')+'</button></div><h2 id="prompt" tabindex="-1">'+escape(prompt)+'</h2>'+(code?'<pre><code>'+escape(code)+'</code></pre>':'')+'<div class="options" aria-label="선택지">'+choiceButtons+'</div>'+(answered?'<div class="response" id="feedback" tabindex="-1"><strong class="'+(selected===0?'good':'bad')+'">'+(selected===0?'✓ 정답입니다':'오답입니다')+'</strong><p><b>정답</b> · '+escape(correct)+'</p><p>'+escape(explanation)+'</p><p><b>확인 방법</b> · '+escape(check)+'</p><a class="source" href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">공식 문서 보기 ↗</a><p><b>다음 복습일</b> · '+escape(nextReview)+'</p></div>':'')+'<div class="actions">'+(review?'<button class="secondary" data-action="back">즐겨찾기로</button>':'')+(answered?'<button class="primary" data-action="next">'+(review?'복습 완료':cursor+1===queue.length?'결과 보기':'다음 문제 →')+'</button>':'<button class="primary" data-action="submit" '+(selected===null?'disabled':'')+'>정답 확인</button>')+'</div></section>';
 }
 function savedList() {
+  const saved = data.saved.filter(activeQuestion);
   const today = dateKey();
   const schedule = reviewSchedule(data.days, today);
-  return '<section class="card"><h2>저장한 문제 · '+data.saved.length+'개</h2>'+(data.saved.map(id => {
+  return '<section class="card"><h2>저장한 문제 · '+saved.length+'개</h2>'+(saved.map(id => {
     const [cat,tag,prompt] = questions[id];
     const next = schedule.get(id);
     const action = next > today ? '<span class="pill">복습 '+next+'</span>' : '<button class="secondary" data-review="'+id+'">다시 풀기</button>';
