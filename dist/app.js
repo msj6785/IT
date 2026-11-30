@@ -11,7 +11,6 @@ let data = fresh();
 const remote = window.infraServerStorage === true;
 let questionIds = [], pending = false;
 const workspace = document.querySelector('.workspace');
-const storageTools = $('storage-tools');
 const status = $('storage-status');
 
 try { data = JSON.parse(localStorage.getItem(key)) || fresh(); } catch {}
@@ -39,7 +38,6 @@ async function runRemote(operation) {
   if (pending) return;
   pending = true;
   workspace.inert = true;
-  storageTools.inert = true;
   status.textContent = '';
   try { await operation(); }
   catch (error) {
@@ -47,7 +45,6 @@ async function runRemote(operation) {
   } finally {
     pending = false;
     workspace.inert = false;
-    storageTools.inert = false;
   }
 }
 async function saveChange(change) {
@@ -227,9 +224,7 @@ setInterval(() => {
   if (displayedDate !== dateKey()) { displayedDate = dateKey(); render(); }
 }, 15000);
 async function initializeStorage() {
-  storageTools.hidden = false;
   workspace.hidden = true;
-  $('storage-actions').hidden = true;
   document.querySelector('.aside-footer').textContent = 'MariaDB에 학습 기록 저장';
   await runRemote(async () => {
     const idsResponse = await fetch('./question-ids.json');
@@ -242,42 +237,10 @@ async function initializeStorage() {
     loadRemote(await api('state'));
     $('goal').value = data.goal;
     workspace.hidden = false;
-    $('storage-actions').hidden = false;
     reset(); render();
   });
 }
-async function importHistory(local) {
-  loadRemote(await api('import', convertState(local, index => questionIds[index])));
-  $('goal').value = data.goal;
-  reset(); render();
-  status.textContent = '브라우저 기록을 가져왔습니다.';
-}
 if (remote) {
-  $('import-file').onclick = () => $('history-file').click();
-  $('history-file').onchange = event => {
-    const file = event.target.files[0];
-    event.target.value = '';
-    if (!file) return;
-    return runRemote(async () => {
-      if (file.size > 1024 * 1024) throw new Error('1MB 이하의 기록 파일을 선택하세요.');
-      let backup;
-      try { backup = JSON.parse(await file.text()); }
-      catch { throw new Error('유효한 JSON 기록 파일을 선택하세요.'); }
-      if (backup?.format !== 'infra-drill-v1' || !Array.isArray(backup.state?.saved) || !backup.state?.days) {
-        throw new Error('인프라 드릴에서 내보낸 기록 파일을 선택하세요.');
-      }
-      await importHistory(backup.state);
-    });
-  };
-  $('import').onclick = () => runRemote(async () => {
-    let local;
-    try { local = JSON.parse(localStorage.getItem(key)); } catch {}
-    if (!local || (!local.saved.length && !Object.keys(local.days).length)) {
-      status.textContent = '이 주소의 브라우저에 가져올 기록이 없습니다.';
-      return;
-    }
-    await importHistory(local);
-  });
   initializeStorage();
 } else {
   $('export').hidden = false;

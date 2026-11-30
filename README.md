@@ -15,13 +15,14 @@ Git 저장소 루트에서 실행합니다. 이미지 주소와 태그를 변경
 ```bash
 REGISTRY=harbor.lab.local:30772
 IMAGE="$REGISTRY/ocl-project"
-TAG=1.1.0
+WEB_TAG=1.1.1
+API_TAG=1.1.0
 
 podman login "$REGISTRY" &&
-podman build -f deploy/frontend.Dockerfile -t "$IMAGE/infra-drill-web:$TAG" . &&
-podman build -f backend/Dockerfile -t "$IMAGE/infra-drill-api:$TAG" . &&
-podman push "$IMAGE/infra-drill-web:$TAG" &&
-podman push "$IMAGE/infra-drill-api:$TAG"
+podman build -f deploy/frontend.Dockerfile -t "$IMAGE/infra-drill-web:$WEB_TAG" . &&
+podman build -f backend/Dockerfile -t "$IMAGE/infra-drill-api:$API_TAG" . &&
+podman push "$IMAGE/infra-drill-web:$WEB_TAG" &&
+podman push "$IMAGE/infra-drill-api:$API_TAG"
 ```
 
 ## Kubernetes 배포
