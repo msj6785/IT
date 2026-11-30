@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const categories = ['전체', 'Network', 'Linux', 'Kubernetes', 'OpenShift'];
+const categories = ['전체', 'Network', 'Linux', 'Kubernetes', 'OpenShift', 'Docker'];
 const types = ['전체', '이론', '명령어', '옵션', 'YAML', '로그'];
 const goals = Array.from({length:10}, (_, index) => (index + 1) * 5);
 const sessionSizes = [5, 6, 7, 8, 9, 10];

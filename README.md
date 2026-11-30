@@ -1,6 +1,6 @@
 # 인프라 드릴
 
-Network, Linux, Kubernetes, OpenShift를 분야별 1,000문제씩 총 4,000문제 연습하는 한국어 사지선다 퀴즈입니다. 각 문제의 정답 확인 화면에서 해설, 확인 방법, 관련 공식 문서를 볼 수 있습니다.
+Network, Linux, Kubernetes, OpenShift, Docker를 분야별 1,000문제씩 총 5,000문제 연습하는 한국어 사지선다 퀴즈입니다. 각 문제의 정답 확인 화면에서 해설, 확인 방법, 관련 공식 문서를 볼 수 있습니다.
 
 ```bash
 python3 -m http.server 8000 --directory dist
@@ -24,8 +24,8 @@ Git 저장소 루트에서 실행합니다. 이미지 주소와 태그를 변경
 ```bash
 REGISTRY=harbor.lab.local:30772
 IMAGE="$REGISTRY/ocl-project"
-WEB_TAG=1.5.0
-API_TAG=1.5.0
+WEB_TAG=1.6.0
+API_TAG=1.6.0
 
 podman login "$REGISTRY" &&
 podman build -f deploy/frontend.Dockerfile -t "$IMAGE/infra-drill-web:$WEB_TAG" . &&
