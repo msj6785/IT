@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">인프라 드릴</string>
+    <style name="Theme.InfraDrill" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#74EBBA</item>
+        <item name="android:windowBackground">#101419</item>
+        <item name="android:statusBarColor">#101419</item>
+        <item name="android:navigationBarColor">#101419</item>
+    </style>
+</resources>

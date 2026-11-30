@@ -85,3 +85,16 @@ kubectl -n infra-drill get pods,pvc,svc
 ## 복습 일정
 
 한국 시간 기준으로 답을 제출한 뒤 1일 → 2일 → 3일 → 7일 간격으로 복습합니다. 이후 간격은 7일입니다. 정답 여부와 관계없이 제출을 기준으로 계산하며, 놓친 복습은 다음 접속 시 계속 출제됩니다. 오늘 복습할 문제는 새 문제보다 먼저 표시됩니다. 일정은 기존 풀이 기록으로 계산합니다.
+
+## Android 앱
+
+인프라 드릴 APK는 홈랩의 웹 화면과 MariaDB 기록을 사용하는 Android 앱입니다. 앱에서 **서버 주소**를 눌러 노드의 내부 IPv4 또는 Tailscale IPv4와 NodePort를 지정할 수 있습니다. 초기값은 `http://192.168.56.102:31708/`입니다. 집 PC가 VirtualBox Host-only 네트워크를 쓰는 경우 휴대폰에서는 Tailscale로 연결한 노드의 IPv4 주소를 입력합니다.
+
+직접 빌드할 때는 Android Studio에서 `android/`를 열고 SDK 35를 설치한 뒤 Debug APK를 빌드합니다. Android SDK 35, JDK 17 이상, Gradle 8.11.1 환경에서는 아래 명령도 사용할 수 있습니다.
+
+```bash
+cd android
+gradle :app:assembleDebug
+```
+
+APK는 `app/build/outputs/apk/debug/app-debug.apk`에 생성됩니다. APK를 설치한 뒤 앱에서 지정하는 서버의 학습 기록을 사용합니다. 앱은 서버 접속이 가능한 동안 문제를 불러오고 제출합니다.
