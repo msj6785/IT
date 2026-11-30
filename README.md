@@ -24,7 +24,7 @@ Git 저장소 루트에서 실행합니다. 이미지 주소와 태그를 변경
 ```bash
 REGISTRY=harbor.lab.local:30772
 IMAGE="$REGISTRY/ocl-project"
-WEB_TAG=1.7.0
+WEB_TAG=1.7.1
 API_TAG=1.7.0
 
 podman login "$REGISTRY" &&
@@ -99,6 +99,6 @@ gradle :app:assembleDebug
 
 APK는 `app/build/outputs/apk/debug/app-debug.apk`에 생성됩니다. APK를 설치한 뒤 앱에서 지정하는 서버의 학습 기록을 사용합니다. 앱은 서버 접속이 가능한 동안 문제를 불러오고 제출합니다.
 
-## 오답 복습과 장애 대응 실습
+## 오답 복습
 
-오답 해설이나 날짜별 풀이 내역에서 틀린 이유를 선택하면 오답 복습에서 같은 분야의 문제를 추천합니다. 온라인에서는 오답 이유가 MariaDB에 저장됩니다. 장애 대응 실습은 5개 사례의 단서를 따라가고 원인, 근거, 복구 검증을 작성하는 방식입니다. 실습 정리는 사용한 브라우저 또는 앱에 저장됩니다.
+오답 해설이나 날짜별 풀이 내역에서 틀린 이유를 선택하면 오답 복습에서 같은 분야의 문제를 추천합니다. 온라인에서는 오답 이유가 MariaDB에 저장됩니다.

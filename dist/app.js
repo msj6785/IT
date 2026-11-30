@@ -96,7 +96,7 @@ let queue = [], cursor = 0, selected = null, answered = false, review = false;
 let answerStatus = '', answerError = '', recordedAnswerDate = '', guidedReason = '';
 let historyDate = '', detailId = null, detailReturn = 'saved';
 const content = $('content');
-const titles = {quiz:['문제 풀기','인프라 기본 개념부터 명령어와 장애 로그까지 연습해 보세요.'],saved:['즐겨찾기','저장한 문제를 다시 풀어보세요.'],log:['학습 기록','한국 시간 기준으로 일일 학습과 출석을 확인하세요.'], 'history-day':['풀이 내역','문제 제목을 눌러 해설을 확인하세요.'], detail:['문제 해설',''], mistakes:['오답 복습','틀린 이유에 맞는 문제를 다시 연습하세요.'], incident:['장애 대응 실습','단서에 따라 점검하고 복구를 검증하세요.']};
+const titles = {quiz:['문제 풀기','인프라 기본 개념부터 명령어와 장애 로그까지 연습해 보세요.'],saved:['즐겨찾기','저장한 문제를 다시 풀어보세요.'],log:['학습 기록','한국 시간 기준으로 일일 학습과 출석을 확인하세요.'], 'history-day':['풀이 내역','문제 제목을 눌러 해설을 확인하세요.'], detail:['문제 해설',''], mistakes:['오답 복습','틀린 이유에 맞는 문제를 다시 연습하세요.']};
 const currentDay = () => data.days[dateKey()] || {answers:{}, checked:false, goal:data.goal};
 function stats() {
   const today = dateKey();
@@ -254,7 +254,7 @@ function render(focus) {
     button.classList.toggle('active',active);
     button.setAttribute('aria-current',active?'page':'false');
   });
-  const views = {quiz, saved:savedList, log:history, 'history-day':historyDay, detail:questionDetail, mistakes:mistakeReview, incident:incidentLab};
+  const views = {quiz, saved:savedList, log:history, 'history-day':historyDay, detail:questionDetail, mistakes:mistakeReview};
   content.innerHTML = views[view]();
   stats();
   if (focus) content.querySelector(focus)?.focus();
@@ -276,7 +276,6 @@ content.onchange = event => {
 content.onclick = event => {
   const button = event.target.closest('button');
   if (!button || pending) return;
-  if (view==='incident' && handleIncidentButton(button.dataset)) return;
   const id = queue[cursor];
   const {choice, action, category:pick, review:savedId} = button.dataset;
   if (button.dataset.mistakeReview !== undefined) {
@@ -361,11 +360,6 @@ async function saveAnswer(id) {
     render(answerStatus === 'failed' ? '[data-action="retry-answer"]' : undefined);
   }
 }
-content.onsubmit = event => {
-  if (event.target.id!=='incident-notes') return;
-  event.preventDefault();
-  finishIncident(event.target);
-};
 let displayedDate = dateKey();
 setInterval(() => {
   if (!pending && displayedDate !== dateKey()) { displayedDate = dateKey(); reset(); render(); }
