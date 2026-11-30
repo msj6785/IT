@@ -7,3 +7,5 @@
 #export{margin-top:20px;text-align:left}
 
 .question-link{display:block;text-align:left;background:none;border:0;padding:3px 0;color:var(--ink);text-decoration:underline;text-underline-offset:3px}.question-link:hover{color:var(--green)}.review-list-title{margin-top:14px!important}.detail-options{list-style:none;margin:0;padding:0}.detail-options .option .pill{margin-left:auto}
+
+.mistake-reasons{margin-top:12px}.mistake-reasons .tabs{margin-top:6px}.incident-note{display:grid;gap:6px;margin:12px 0}.incident-note textarea{width:100%;resize:vertical;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}.incident-note textarea:focus-visible{outline:2px solid var(--green);outline-offset:2px}

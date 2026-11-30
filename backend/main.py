@@ -2,6 +2,7 @@ import json
 import os
 from contextlib import contextmanager
 from datetime import datetime
+from typing import Literal
 from threading import Lock
 from zoneinfo import ZoneInfo
 
@@ -15,6 +16,7 @@ with open(os.environ.get("QUESTION_IDS_FILE", "/app/question-ids.json"), encodin
     QUESTION_IDS = set(json.load(source))
 schema_lock = Lock()
 schema_ready = False
+MistakeReason = Literal["concept", "command", "output", "sequence"]
 
 
 class Change(BaseModel):
@@ -22,11 +24,14 @@ class Change(BaseModel):
     id: str = ""
     correct: bool = False
     saved: bool = False
+    reason: MistakeReason | None = None
+    date: str = ""
     goal: int = Field(default=5, ge=5, le=50)
 
 
 class Day(BaseModel):
     answers: dict[str, bool]
+    reasons: dict[str, MistakeReason] = Field(default_factory=dict)
     checked: bool
     goal: int = Field(ge=5, le=50)
 
@@ -108,8 +113,14 @@ def change_state(state, change, today=None):
         if today in state["days"]:
             mark(state, state["days"][today])
         return
-    if change.id not in QUESTION_IDS or change.action not in {"answer", "star"}:
+    if change.id not in QUESTION_IDS or change.action not in {"answer", "star", "reason"}:
         raise HTTPException(422, "유효한 문제와 동작을 지정하세요.")
+    if change.action == "reason":
+        day = state["days"].get(change.date)
+        if day is None or day["answers"].get(change.id) is not False or change.reason is None:
+            raise HTTPException(422, "오답이 기록된 문제에만 이유를 표시할 수 있습니다.")
+        day.setdefault("reasons", {})[change.id] = change.reason
+        return
     if change.action == "star":
         if change.saved and change.id not in state["saved"]:
             state["saved"].append(change.id)
@@ -141,6 +152,10 @@ def merge_state(state, imported):
             continue
         day = state["days"].setdefault(date, {"answers": {}, "checked": False, "goal": source["goal"]})
         day["answers"] = answers | day["answers"]
+        reasons = {key: value for key, value in source["reasons"].items()
+                   if day["answers"].get(key) is False}
+        if reasons:
+            day["reasons"] = reasons | day.get("reasons", {})
         if not day["checked"] and len(day["answers"]) >= source["goal"]:
             day.update(checked=True, goal=source["goal"])
         if date == today:
@@ -175,11 +190,12 @@ def save(change: Change, compact: bool = False):
     today = today_key()
     state = mutate(lambda state: change_state(state, change, today))
     if compact:
+        date = change.date if change.action == "reason" else today
         return {
             "goal": state["goal"],
             "saved": state["saved"],
-            "date": today,
-            "day": state["days"].get(today),
+            "date": date,
+            "day": state["days"].get(date),
         }
     return state
 

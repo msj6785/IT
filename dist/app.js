@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const categories = ['전체', 'Network', 'Linux', 'Kubernetes', 'OpenShift', 'Docker'];
+const categories = ['전체', 'Network', 'Linux', 'Kubernetes', 'OpenShift', 'Docker', 'Velero'];
 const types = ['전체', '이론', '명령어', '옵션', 'YAML', '로그'];
 const goals = Array.from({length:10}, (_, index) => (index + 1) * 5);
 const sessionSizes = [5, 6, 7, 8, 9, 10];
@@ -44,9 +44,10 @@ function api(path, body) {
   });
 }
 function decodeDay(day) {
-  return {...day, answers:Object.fromEntries(Object.entries(day.answers)
+  const decode = entries => Object.fromEntries(Object.entries(entries)
     .filter(([id]) => questionIndex.has(id))
-    .map(([id, correct]) => [questionIndex.get(id), correct]))};
+    .map(([id, value]) => [questionIndex.get(id), value]));
+  return {...day, answers:decode(day.answers), reasons:decode(day.reasons ?? {})};
 }
 function loadRemote(state) {
   data.goal = normalizeGoal(state.goal);
@@ -76,7 +77,9 @@ async function runRemote(operation, message = '학습 기록 저장 중…') {
   }
 }
 async function saveChange(change) {
-  loadRemote(await api('state?compact=true', change));
+  const state = await api('state?compact=true', change);
+  loadRemote(state);
+  return state.date ?? dateKey();
 }
 function scheduledReviews(today) {
   if (cachedSchedule?.date !== today) {
@@ -90,10 +93,10 @@ function persist() {
 }
 let view = 'quiz', category = '전체', type = '전체', mode = '0';
 let queue = [], cursor = 0, selected = null, answered = false, review = false;
-let answerStatus = '', answerError = '';
+let answerStatus = '', answerError = '', recordedAnswerDate = '', guidedReason = '';
 let historyDate = '', detailId = null, detailReturn = 'saved';
 const content = $('content');
-const titles = {quiz:['문제 풀기','인프라 기본 개념부터 명령어와 장애 로그까지 연습해 보세요.'],saved:['즐겨찾기','저장한 문제를 다시 풀어보세요.'],log:['학습 기록','한국 시간 기준으로 일일 학습과 출석을 확인하세요.'], 'history-day':['풀이 내역','문제 제목을 눌러 해설을 확인하세요.'], detail:['문제 해설','']};
+const titles = {quiz:['문제 풀기','인프라 기본 개념부터 명령어와 장애 로그까지 연습해 보세요.'],saved:['즐겨찾기','저장한 문제를 다시 풀어보세요.'],log:['학습 기록','한국 시간 기준으로 일일 학습과 출석을 확인하세요.'], 'history-day':['풀이 내역','문제 제목을 눌러 해설을 확인하세요.'], detail:['문제 해설',''], mistakes:['오답 복습','틀린 이유에 맞는 문제를 다시 연습하세요.'], incident:['장애 대응 실습','단서에 따라 점검하고 복구를 검증하세요.']};
 const currentDay = () => data.days[dateKey()] || {answers:{}, checked:false, goal:data.goal};
 function stats() {
   const today = dateKey();
@@ -156,7 +159,7 @@ function reset() {
   // Overdue reviews come first, followed by new questions.
   eligible.sort((a, b) => (schedule.get(a) ?? '9999').localeCompare(schedule.get(b) ?? '9999'));
   queue = mode==='0' ? eligible : eligible.slice(0,Number(mode));
-  cursor = 0; selected = null; answered = false; review = false; answerStatus = '';
+  cursor = 0; selected = null; answered = false; review = false; answerStatus = ''; recordedAnswerDate = ''; guidedReason = '';
 }
 const choiceOrder = questions.map(() => {
   const order = [0, 1, 2, 3];
@@ -172,10 +175,11 @@ function filters() {
 }
 function quiz() {
   const id = queue[cursor];
-  const top = review ? '' : filters();
+  const top = review ? '' : filters()+(guidedReason?'<p class="counter">추천 복습 · '+mistakeReasons[guidedReason]+'</p>':'');
   const today = dateKey();
   const schedule = scheduledReviews(today);
   if (id === undefined) {
+    if (guidedReason) return top+'<section class="card"><h2>'+(queue.length?'추천 복습 완료':'지금 추천할 문제가 없습니다')+'</h2><button class="secondary" data-action="mistake-back">오답 복습으로</button></section>';
     const matches = filteredQuestions();
     const available = matches.some(item => (schedule.get(item) ?? today) <= today);
     const upcoming = matches.map(item => schedule.get(item)).filter(date => date > today).sort()[0];
@@ -198,7 +202,7 @@ function quiz() {
     ? '<button class="primary" disabled>저장 중…</button>'
     : answerStatus === 'failed' ? '<button class="primary" data-action="retry-answer">저장 다시 시도</button>'
     : '<button class="primary" data-action="next">'+(review?'복습 완료':cursor+1===queue.length?'결과 보기':'다음 문제 →')+'</button>';
-  return top+'<section class="card question"><div class="question-top"><div><span class="pill mint">'+cat+'</span><span class="pill">'+tag+'</span></div><span class="counter">'+(review?'즐겨찾기 복습':(!answered && nextReview?'복습 · ':'')+'문제 '+(cursor+1)+' / '+queue.length)+'</span><button class="star '+(saved?'on':'')+'" data-action="star" aria-pressed="'+saved+'" aria-label="'+(saved?'즐겨찾기 해제':'즐겨찾기 추가')+'">'+(saved?'★':'☆')+'</button></div><h2 id="prompt" tabindex="-1">'+escape(prompt)+'</h2>'+(code?'<pre><code>'+escape(code)+'</code></pre>':'')+'<div class="options" aria-label="선택지">'+choiceButtons+'</div>'+(answered?'<div class="response" id="feedback" tabindex="-1"><strong class="'+(selected===0?'good':'bad')+'">'+(selected===0?'✓ 정답입니다':'오답입니다')+'</strong><p><b>정답</b> · '+escape(correct)+'</p><p>'+escape(explanation)+'</p><p><b>확인 방법</b> · '+escape(check)+'</p><a class="source" href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">공식 문서 보기 ↗</a><p role="status">'+reviewInfo+'</p></div>':'')+'<div class="actions">'+(review?'<button class="secondary" data-action="back">즐겨찾기로</button>':'')+(answered?answerAction:'<button class="primary" data-action="submit" '+(selected===null?'disabled':'')+'>정답 확인</button>')+'</div></section>';
+  return top+'<section class="card question"><div class="question-top"><div><span class="pill mint">'+cat+'</span><span class="pill">'+tag+'</span></div><span class="counter">'+(review?'즐겨찾기 복습':(!answered && nextReview?'복습 · ':'')+'문제 '+(cursor+1)+' / '+queue.length)+'</span><button class="star '+(saved?'on':'')+'" data-action="star" aria-pressed="'+saved+'" aria-label="'+(saved?'즐겨찾기 해제':'즐겨찾기 추가')+'">'+(saved?'★':'☆')+'</button></div><h2 id="prompt" tabindex="-1">'+escape(prompt)+'</h2>'+(code?'<pre><code>'+escape(code)+'</code></pre>':'')+'<div class="options" aria-label="선택지">'+choiceButtons+'</div>'+(answered?'<div class="response" id="feedback" tabindex="-1"><strong class="'+(selected===0?'good':'bad')+'">'+(selected===0?'✓ 정답입니다':'오답입니다')+'</strong><p><b>정답</b> · '+escape(correct)+'</p><p>'+escape(explanation)+'</p><p><b>확인 방법</b> · '+escape(check)+'</p><a class="source" href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">공식 문서 보기 ↗</a><p role="status">'+reviewInfo+'</p>'+(answerStatus?'':reasonControls(id, recordedAnswerDate))+'</div>':'')+'<div class="actions">'+(review?'<button class="secondary" data-action="back">즐겨찾기로</button>':'')+(answered?answerAction:'<button class="primary" data-action="submit" '+(selected===null?'disabled':'')+'>정답 확인</button>')+'</div></section>';
 }
 function questionLink(id) {
   const [cat, tag, prompt] = questions[id];
@@ -224,7 +228,7 @@ function historyDay() {
   const day = data.days[historyDate];
   const items = Object.entries(day?.answers ?? {}).filter(([id]) => activeQuestion(Number(id)));
   return '<section class="card"><button class="secondary" data-action="history-back">← 날짜 목록</button><h2 class="review-list-title">'+escape(historyDate)+'</h2>'
-    +(items.map(([id, correct]) => '<div class="list-row">'+questionLink(Number(id))+'<span class="pill '+(correct?'mint':'')+'">'+(correct?'정답':'오답')+'</span></div>').join('')
+    +(items.map(([id, correct]) => '<div class="list-row">'+questionLink(Number(id))+'<span class="pill '+(correct?'mint':'')+'">'+(correct?'정답':'오답'+(day.reasons?.[id]?' · '+mistakeReasons[day.reasons[id]]:''))+'</span></div>').join('')
       || '<p class="empty">현재 분야에서 볼 수 있는 풀이가 없습니다.</p>')+'</section>';
 }
 function questionDetail() {
@@ -237,20 +241,20 @@ function questionDetail() {
     +(code?'<pre><code>'+escape(code)+'</code></pre>':'')+'<ul class="options detail-options">'+options+'</ul>'
     +'<div class="response"><p>'+escape(explanation)+'</p><p><b>확인 방법</b> · '+escape(check)+'</p>'
     +'<a class="source" href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">공식 문서 보기 ↗</a>'
-    +(next?'<p><b>복습 예정일</b> · '+escape(next)+'</p>':'')+'</div></section>';
+    +(next?'<p><b>복습 예정일</b> · '+escape(next)+'</p>':'')+(detailReturn==='history-day'?reasonControls(detailId,historyDate):'')+'</div></section>';
 }
 function render(focus) {
   const [title,subtitle] = titles[view];
   $('page-title').textContent = review && view==='quiz' ? '즐겨찾기 복습' : title;
   $('subtitle').textContent = subtitle;
   $('subtitle').hidden = !subtitle;
-  const activeView = view==='detail' ? (detailReturn==='saved'?'saved':'log') : view==='history-day'?'log':review?'saved':view;
+  const activeView = view==='detail' ? (detailReturn==='saved'?'saved':'log') : view==='history-day'?'log':guidedReason?'mistakes':review?'saved':view;
   document.querySelectorAll('[data-view]').forEach(button => {
     const active = button.dataset.view === activeView;
     button.classList.toggle('active',active);
     button.setAttribute('aria-current',active?'page':'false');
   });
-  const views = {quiz, saved:savedList, log:history, 'history-day':historyDay, detail:questionDetail};
+  const views = {quiz, saved:savedList, log:history, 'history-day':historyDay, detail:questionDetail, mistakes:mistakeReview, incident:incidentLab};
   content.innerHTML = views[view]();
   stats();
   if (focus) content.querySelector(focus)?.focus();
@@ -258,7 +262,7 @@ function render(focus) {
 document.querySelector('nav').onclick = event => {
   const button = event.target.closest('[data-view]');
   if (!button || pending) return;
-  if (review) reset();
+  if (review || guidedReason) reset();
   view = button.dataset.view;
   render();
 };
@@ -272,9 +276,26 @@ content.onchange = event => {
 content.onclick = event => {
   const button = event.target.closest('button');
   if (!button || pending) return;
+  if (view==='incident' && handleIncidentButton(button.dataset)) return;
   const id = queue[cursor];
   const {choice, action, category:pick, review:savedId} = button.dataset;
-  if (button.dataset.date !== undefined) {
+  if (button.dataset.mistakeReview !== undefined) {
+    focusMistakes(button.dataset.mistakeReview);
+  } else if (action==='mistake-back') {
+    reset(); view = 'mistakes'; render();
+  } else if (button.dataset.reason !== undefined) {
+    const reason = button.dataset.reason;
+    const reasonId = view==='detail' ? detailId : id;
+    const date = view==='detail' ? historyDate : recordedAnswerDate;
+    if (remote) return runRemote(async () => {
+      await saveChange({action:'reason',id:questionIds[reasonId],reason,date});
+      render();
+      return '[data-reason="'+reason+'"]';
+    });
+    const day = data.days[date];
+    (day.reasons ??= {})[reasonId] = reason;
+    persist(); render('[data-reason="'+reason+'"]');
+  } else if (button.dataset.date !== undefined) {
     historyDate = button.dataset.date;
     view = 'history-day'; render('[data-action="history-back"]');
   } else if (button.dataset.detail !== undefined) {
@@ -303,6 +324,7 @@ content.onclick = event => {
     if (remote) return saveAnswer(id);
     answered = true;
     const today = dateKey();
+    recordedAnswerDate = today;
     const day = data.days[today] ??= {answers:{},checked:false,goal:data.goal};
     if (!Object.hasOwn(day.answers,id)) day.answers[id] = selected===0;
     cachedSchedule = undefined;
@@ -328,7 +350,7 @@ async function saveAnswer(id) {
   if (filters) filters.inert = true;
   $('goal').disabled = true;
   try {
-    await saveChange({action:'answer', id:questionIds[id], correct:selected===0});
+    recordedAnswerDate = await saveChange({action:'answer', id:questionIds[id], correct:selected===0});
     answerStatus = '';
   } catch (error) {
     answerStatus = 'failed';
@@ -339,6 +361,11 @@ async function saveAnswer(id) {
     render(answerStatus === 'failed' ? '[data-action="retry-answer"]' : undefined);
   }
 }
+content.onsubmit = event => {
+  if (event.target.id!=='incident-notes') return;
+  event.preventDefault();
+  finishIncident(event.target);
+};
 let displayedDate = dateKey();
 setInterval(() => {
   if (!pending && displayedDate !== dateKey()) { displayedDate = dateKey(); reset(); render(); }
