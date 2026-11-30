@@ -94,8 +94,12 @@ def mark(state, day):
         day["checked"] = len(day["answers"]) >= state["goal"]
 
 
-def change_state(state, change):
-    today = datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
+def today_key():
+    return datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
+
+
+def change_state(state, change, today=None):
+    today = today or today_key()
     state["goal"] = normalize_goal(state["goal"])
     if change.action == "goal":
         if change.goal % 5:
@@ -167,8 +171,17 @@ def load(response: Response):
 
 
 @app.post("/api/state")
-def save(change: Change):
-    return mutate(lambda state: change_state(state, change))
+def save(change: Change, compact: bool = False):
+    today = today_key()
+    state = mutate(lambda state: change_state(state, change, today))
+    if compact:
+        return {
+            "goal": state["goal"],
+            "saved": state["saved"],
+            "date": today,
+            "day": state["days"].get(today),
+        }
+    return state
 
 
 @app.post("/api/import")

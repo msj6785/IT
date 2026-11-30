@@ -8,54 +8,85 @@ const activeQuestion = id => categories.includes(questions[id]?.[0]);
 const key = 'infra-drill-v1';
 const formatter = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'});
 const dateKey = (date = new Date()) => formatter.format(date);
+const longDate = new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'full'});
+const weekdayName = new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',weekday:'short'});
 const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const fresh = () => ({goal:5, saved:[], days:{}});
 let data = fresh();
 const remote = window.infraServerStorage === true;
 let questionIds = [], pending = false;
+let questionIndex = new Map();
+let cachedSchedule;
 const workspace = document.querySelector('.workspace');
 const status = $('storage-status');
 
 try { data = JSON.parse(localStorage.getItem(key)) || fresh(); } catch {}
 data.goal = normalizeGoal(data.goal);
-async function api(path, body) {
-  const config = body === undefined ? {} : {
-    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
-  };
-  const response = await fetch('./api/' + path, config);
-  if (!response.ok) throw new Error('학습 기록 서버에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요.');
-  return response.json();
+async function fetchJson(url, options) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(url, {...options, signal:controller.signal});
+    if (!response.ok) throw new Error('서버가 응답하지 못했습니다. 잠시 뒤 다시 시도하세요.');
+    return await response.json();
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error('응답이 늦어 연결을 종료했습니다. 다시 시도하세요.');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
-function convertState(state, getId) {
-  const saved = state.saved.map(getId).filter(id => id !== undefined);
-  const days = Object.fromEntries(Object.entries(state.days).map(([date, day]) => [
-    date, {...day, answers: Object.fromEntries(Object.entries(day.answers)
-      .map(([id, correct]) => [getId(id), correct]).filter(([id]) => id !== undefined))}
-  ]));
-  return {...state, saved, days};
+function api(path, body) {
+  return fetchJson('./api/' + path, body === undefined ? {} : {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
+  });
+}
+function decodeDay(day) {
+  return {...day, answers:Object.fromEntries(Object.entries(day.answers)
+    .filter(([id]) => questionIndex.has(id))
+    .map(([id, correct]) => [questionIndex.get(id), correct]))};
 }
 function loadRemote(state) {
-  const ids = new Map(questionIds.map((id, index) => [id,index]));
-  data = convertState(state, id => ids.get(id));
-  data.goal = normalizeGoal(data.goal);
+  data.goal = normalizeGoal(state.goal);
+  data.saved = state.saved.map(id => questionIndex.get(id)).filter(id => id !== undefined);
+  if (state.days) {
+    data.days = Object.fromEntries(Object.entries(state.days).map(([date, day]) => [date, decodeDay(day)]));
+  } else if (state.day) {
+    data.days[state.date] = decodeDay(state.day);
+  }
+  cachedSchedule = undefined;
 }
-async function runRemote(operation) {
+async function runRemote(operation, message = '학습 기록 저장 중…') {
   if (pending) return;
   pending = true;
   workspace.inert = true;
-  status.textContent = '';
-  try { await operation(); }
-  catch (error) {
+  status.textContent = message;
+  const submit = content.querySelector('[data-action="submit"]');
+  const label = submit?.textContent;
+  if (submit && message === '정답 저장 중…') submit.textContent = message;
+  try {
+    const focus = await operation();
+    status.textContent = '';
+    workspace.inert = false;
+    if (focus) content.querySelector(focus)?.focus();
+  } catch (error) {
     status.textContent = error.message;
   } finally {
+    if (submit) submit.textContent = label;
     pending = false;
     workspace.inert = false;
   }
 }
 async function saveChange(change) {
-  if (!remote) return false;
-  loadRemote(await api('state', change));
-  return true;
+  loadRemote(await api('state?compact=true', change));
+}
+function scheduledReviews(today) {
+  if (cachedSchedule?.date !== today) {
+    cachedSchedule = {date:today, value:reviewSchedule(data.days, today)};
+  }
+  return cachedSchedule.value;
 }
 function persist() {
   try { localStorage.setItem(key, JSON.stringify(data)); }
@@ -72,7 +103,7 @@ function stats() {
   const answers = Object.values(day.answers);
   const correct = answers.filter(Boolean).length;
   const target = day.checked ? day.goal : data.goal;
-  $('date').textContent = new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'full'}).format();
+  $('date').textContent = longDate.format();
   $('saved-count').textContent = data.saved.filter(activeQuestion).length;
   $('count').textContent = answers.length;
   $('total').textContent = '/ ' + target + ' 문제';
@@ -85,7 +116,7 @@ function stats() {
     const date = new Date(today + 'T12:00:00+09:00');
     date.setUTCDate(date.getUTCDate() - 6 + index);
     const key = dateKey(date), checked = data.days[key]?.checked;
-    const weekday = new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',weekday:'short'}).format(date);
+    const weekday = weekdayName.format(date);
     return '<div class="day '+(checked?'checked':'')+'" title="'+key+(checked?' 출석':' 미출석')+'">'+weekday+'<b>'+(checked?'✓':'·')+'</b></div>';
   }).join('');
 }
@@ -122,7 +153,7 @@ function filteredQuestions() {
 }
 function reset() {
   const today = dateKey();
-  const schedule = reviewSchedule(data.days, today);
+  const schedule = scheduledReviews(today);
   const eligible = filteredQuestions().filter(id => (schedule.get(id) ?? today) <= today);
   // Overdue reviews come first, followed by new questions.
   eligible.sort((a, b) => (schedule.get(a) ?? '9999').localeCompare(schedule.get(b) ?? '9999'));
@@ -145,7 +176,7 @@ function quiz() {
   const id = queue[cursor];
   const top = review ? '' : filters();
   const today = dateKey();
-  const schedule = reviewSchedule(data.days, today);
+  const schedule = scheduledReviews(today);
   if (id === undefined) {
     const matches = filteredQuestions();
     const available = matches.some(item => (schedule.get(item) ?? today) <= today);
@@ -167,7 +198,7 @@ function quiz() {
 function savedList() {
   const saved = data.saved.filter(activeQuestion);
   const today = dateKey();
-  const schedule = reviewSchedule(data.days, today);
+  const schedule = scheduledReviews(today);
   return '<section class="card"><h2>저장한 문제 · '+saved.length+'개</h2>'+(saved.map(id => {
     const [cat,tag,prompt] = questions[id];
     const next = schedule.get(id);
@@ -221,7 +252,8 @@ content.onclick = event => {
   } else if (action==='star') {
     if (remote) return runRemote(async () => {
       await saveChange({action:'star', id:questionIds[id], saved:!data.saved.includes(id)});
-      render('[data-action="star"]');
+      render();
+      return '[data-action="star"]';
     });
     data.saved = data.saved.includes(id) ? data.saved.filter(item=>item!==id) : [...data.saved,id];
     persist(); render('[data-action="star"]');
@@ -229,12 +261,14 @@ content.onclick = event => {
     if (remote) return runRemote(async () => {
       await saveChange({action:'answer', id:questionIds[id], correct:selected===0});
       answered = true;
-      render('#feedback');
-    });
+      render();
+      return '#feedback';
+    }, '정답 저장 중…');
     answered = true;
     const today = dateKey();
     const day = data.days[today] ??= {answers:{},checked:false,goal:data.goal};
     if (!Object.hasOwn(day.answers,id)) day.answers[id] = selected===0;
+    cachedSchedule = undefined;
     markDay(day); persist(); render('#feedback');
   } else if (action==='back' || (action==='next' && review)) {
     reset(); view = 'saved'; render();
@@ -252,18 +286,17 @@ async function initializeStorage() {
   workspace.hidden = true;
   document.querySelector('.aside-footer').textContent = 'MariaDB에 학습 기록 저장';
   await runRemote(async () => {
-    const idsResponse = await fetch('./question-ids.json');
-    if (!idsResponse.ok) throw new Error('문제 ID 목록을 불러오지 못했습니다.');
-    questionIds = await idsResponse.json();
+    questionIds = await fetchJson('./question-ids.json');
     if (questionIds.length !== questions.length || new Set(questionIds).size !== questions.length) {
       questionIds = [];
       throw new Error('문제 목록과 ID 목록이 일치하지 않습니다.');
     }
+    questionIndex = new Map(questionIds.map((id, index) => [id,index]));
     loadRemote(await api('state'));
     $('goal').value = data.goal;
     workspace.hidden = false;
     reset(); render();
-  });
+  }, '학습 기록 불러오는 중…');
 }
 if (remote) {
   initializeStorage();

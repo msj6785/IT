@@ -6,7 +6,7 @@ resources:
 images:
   - name: infra-drill-api
     newName: harbor.lab.local:30772/ocl-project/infra-drill-api
-    newTag: "1.6.0"
+    newTag: "1.6.1"
   - name: infra-drill-web
     newName: harbor.lab.local:30772/ocl-project/infra-drill-web
-    newTag: "1.6.0"
+    newTag: "1.6.1"
