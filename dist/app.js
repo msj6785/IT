@@ -63,9 +63,6 @@ async function runRemote(operation, message = '학습 기록 저장 중…') {
   pending = true;
   workspace.inert = true;
   status.textContent = message;
-  const submit = content.querySelector('[data-action="submit"]');
-  const label = submit?.textContent;
-  if (submit && message === '정답 저장 중…') submit.textContent = message;
   try {
     const focus = await operation();
     status.textContent = '';
@@ -74,7 +71,6 @@ async function runRemote(operation, message = '학습 기록 저장 중…') {
   } catch (error) {
     status.textContent = error.message;
   } finally {
-    if (submit) submit.textContent = label;
     pending = false;
     workspace.inert = false;
   }
@@ -94,8 +90,10 @@ function persist() {
 }
 let view = 'quiz', category = '전체', type = '전체', mode = '0';
 let queue = [], cursor = 0, selected = null, answered = false, review = false;
+let answerStatus = '', answerError = '';
+let historyDate = '', detailId = null, detailReturn = 'saved';
 const content = $('content');
-const titles = {quiz:['문제 풀기','인프라 기본 개념부터 명령어와 장애 로그까지 연습해 보세요.'],saved:['즐겨찾기','저장한 문제를 다시 풀어보세요.'],log:['학습 기록','한국 시간 기준으로 일일 학습과 출석을 확인하세요.']};
+const titles = {quiz:['문제 풀기','인프라 기본 개념부터 명령어와 장애 로그까지 연습해 보세요.'],saved:['즐겨찾기','저장한 문제를 다시 풀어보세요.'],log:['학습 기록','한국 시간 기준으로 일일 학습과 출석을 확인하세요.'], 'history-day':['풀이 내역','문제 제목을 눌러 해설을 확인하세요.'], detail:['문제 해설','']};
 const currentDay = () => data.days[dateKey()] || {answers:{}, checked:false, goal:data.goal};
 function stats() {
   const today = dateKey();
@@ -158,7 +156,7 @@ function reset() {
   // Overdue reviews come first, followed by new questions.
   eligible.sort((a, b) => (schedule.get(a) ?? '9999').localeCompare(schedule.get(b) ?? '9999'));
   queue = mode==='0' ? eligible : eligible.slice(0,Number(mode));
-  cursor = 0; selected = null; answered = false; review = false;
+  cursor = 0; selected = null; answered = false; review = false; answerStatus = '';
 }
 const choiceOrder = questions.map(() => {
   const order = [0, 1, 2, 3];
@@ -193,35 +191,67 @@ function quiz() {
     const style = answered ? (choice===0?'good':choice===selected?'bad':'') : choice===selected?'selected':'';
     return '<button class="option '+style+'" data-choice="'+choice+'" aria-pressed="'+(choice===selected)+'" '+(answered?'disabled':'')+'><b>'+('ABCD'[index])+'</b>'+escape(choices[choice])+'</button>';
   }).join('');
-  return top+'<section class="card question"><div class="question-top"><div><span class="pill mint">'+cat+'</span><span class="pill">'+tag+'</span></div><span class="counter">'+(review?'즐겨찾기 복습':(!answered && nextReview?'복습 · ':'')+'문제 '+(cursor+1)+' / '+queue.length)+'</span><button class="star '+(saved?'on':'')+'" data-action="star" aria-pressed="'+saved+'" aria-label="'+(saved?'즐겨찾기 해제':'즐겨찾기 추가')+'">'+(saved?'★':'☆')+'</button></div><h2 id="prompt" tabindex="-1">'+escape(prompt)+'</h2>'+(code?'<pre><code>'+escape(code)+'</code></pre>':'')+'<div class="options" aria-label="선택지">'+choiceButtons+'</div>'+(answered?'<div class="response" id="feedback" tabindex="-1"><strong class="'+(selected===0?'good':'bad')+'">'+(selected===0?'✓ 정답입니다':'오답입니다')+'</strong><p><b>정답</b> · '+escape(correct)+'</p><p>'+escape(explanation)+'</p><p><b>확인 방법</b> · '+escape(check)+'</p><a class="source" href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">공식 문서 보기 ↗</a><p><b>다음 복습일</b> · '+escape(nextReview)+'</p></div>':'')+'<div class="actions">'+(review?'<button class="secondary" data-action="back">즐겨찾기로</button>':'')+(answered?'<button class="primary" data-action="next">'+(review?'복습 완료':cursor+1===queue.length?'결과 보기':'다음 문제 →')+'</button>':'<button class="primary" data-action="submit" '+(selected===null?'disabled':'')+'>정답 확인</button>')+'</div></section>';
+  const reviewInfo = answerStatus === 'saving' ? '풀이 기록 저장 중…'
+    : answerStatus === 'failed' ? escape(answerError)
+    : '<b>다음 복습일</b> · '+escape(nextReview);
+  const answerAction = answerStatus === 'saving'
+    ? '<button class="primary" disabled>저장 중…</button>'
+    : answerStatus === 'failed' ? '<button class="primary" data-action="retry-answer">저장 다시 시도</button>'
+    : '<button class="primary" data-action="next">'+(review?'복습 완료':cursor+1===queue.length?'결과 보기':'다음 문제 →')+'</button>';
+  return top+'<section class="card question"><div class="question-top"><div><span class="pill mint">'+cat+'</span><span class="pill">'+tag+'</span></div><span class="counter">'+(review?'즐겨찾기 복습':(!answered && nextReview?'복습 · ':'')+'문제 '+(cursor+1)+' / '+queue.length)+'</span><button class="star '+(saved?'on':'')+'" data-action="star" aria-pressed="'+saved+'" aria-label="'+(saved?'즐겨찾기 해제':'즐겨찾기 추가')+'">'+(saved?'★':'☆')+'</button></div><h2 id="prompt" tabindex="-1">'+escape(prompt)+'</h2>'+(code?'<pre><code>'+escape(code)+'</code></pre>':'')+'<div class="options" aria-label="선택지">'+choiceButtons+'</div>'+(answered?'<div class="response" id="feedback" tabindex="-1"><strong class="'+(selected===0?'good':'bad')+'">'+(selected===0?'✓ 정답입니다':'오답입니다')+'</strong><p><b>정답</b> · '+escape(correct)+'</p><p>'+escape(explanation)+'</p><p><b>확인 방법</b> · '+escape(check)+'</p><a class="source" href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">공식 문서 보기 ↗</a><p role="status">'+reviewInfo+'</p></div>':'')+'<div class="actions">'+(review?'<button class="secondary" data-action="back">즐겨찾기로</button>':'')+(answered?answerAction:'<button class="primary" data-action="submit" '+(selected===null?'disabled':'')+'>정답 확인</button>')+'</div></section>';
+}
+function questionLink(id) {
+  const [cat, tag, prompt] = questions[id];
+  return '<div><span class="pill mint">'+cat+'</span><span class="pill">'+tag+'</span><button class="question-link" data-detail="'+id+'">'+escape(prompt)+'</button></div>';
 }
 function savedList() {
   const saved = data.saved.filter(activeQuestion);
   const today = dateKey();
   const schedule = scheduledReviews(today);
   return '<section class="card"><h2>저장한 문제 · '+saved.length+'개</h2>'+(saved.map(id => {
-    const [cat,tag,prompt] = questions[id];
     const next = schedule.get(id);
     const action = next > today ? '<span class="pill">복습 '+next+'</span>' : '<button class="secondary" data-review="'+id+'">다시 풀기</button>';
-    return '<div class="list-row"><div><span class="pill mint">'+cat+'</span><span class="pill">'+tag+'</span><p>'+escape(prompt)+'</p></div>'+action+'</div>';
+    return '<div class="list-row">'+questionLink(id)+action+'</div>';
   }).join('') || '<p class="empty">문제 카드의 별을 누르면 이곳에 저장됩니다.</p>')+'</section>';
 }
 function history() {
   return '<section class="card"><h2>날짜별 풀이</h2>'+(Object.keys(data.days).sort().reverse().map(date => {
     const day = data.days[date], answers = Object.values(day.answers);
-    return '<div class="list-row"><div><strong>'+date+'</strong><p>'+answers.length+'문제 풀이 · '+answers.filter(Boolean).length+'문제 정답</p></div><span class="pill '+(day.checked?'mint':'')+'">'+(day.checked?'✓ 출석 완료':'목표 '+day.goal+'문제')+'</span></div>';
+    return '<div class="list-row"><div><button class="question-link" data-date="'+escape(date)+'">'+escape(date)+'</button><p>'+answers.length+'문제 풀이 · '+answers.filter(Boolean).length+'문제 정답</p></div><span class="pill '+(day.checked?'mint':'')+'">'+(day.checked?'✓ 출석 완료':'목표 '+day.goal+'문제')+'</span></div>';
   }).join('') || '<p class="empty">문제를 풀면 날짜별 기록이 표시됩니다.</p>')+'</section>';
+}
+function historyDay() {
+  const day = data.days[historyDate];
+  const items = Object.entries(day?.answers ?? {}).filter(([id]) => activeQuestion(Number(id)));
+  return '<section class="card"><button class="secondary" data-action="history-back">← 날짜 목록</button><h2 class="review-list-title">'+escape(historyDate)+'</h2>'
+    +(items.map(([id, correct]) => '<div class="list-row">'+questionLink(Number(id))+'<span class="pill '+(correct?'mint':'')+'">'+(correct?'정답':'오답')+'</span></div>').join('')
+      || '<p class="empty">현재 분야에서 볼 수 있는 풀이가 없습니다.</p>')+'</section>';
+}
+function questionDetail() {
+  const [cat, tag, prompt, correct, wrongA, wrongB, explanation, check, code, wrongC, source] = questions[detailId];
+  const choices = [correct, wrongA, wrongB, wrongC];
+  const options = choiceOrder[detailId].map((choice, index) => '<li class="option '+(choice===0?'good':'')+'"><b>'+('ABCD'[index])+'</b>'+escape(choices[choice])+(choice===0?' <span class="pill mint">정답</span>':'')+'</li>').join('');
+  const next = scheduledReviews(dateKey()).get(detailId);
+  return '<section class="card question"><button class="secondary" data-action="detail-back">← '+(detailReturn==='saved'?'즐겨찾기':'풀이 내역')+'</button>'
+    +'<div class="review-list-title"><span class="pill mint">'+cat+'</span><span class="pill">'+tag+'</span></div><h2 id="detail-title" tabindex="-1">'+escape(prompt)+'</h2>'
+    +(code?'<pre><code>'+escape(code)+'</code></pre>':'')+'<ul class="options detail-options">'+options+'</ul>'
+    +'<div class="response"><p>'+escape(explanation)+'</p><p><b>확인 방법</b> · '+escape(check)+'</p>'
+    +'<a class="source" href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">공식 문서 보기 ↗</a>'
+    +(next?'<p><b>복습 예정일</b> · '+escape(next)+'</p>':'')+'</div></section>';
 }
 function render(focus) {
   const [title,subtitle] = titles[view];
   $('page-title').textContent = review && view==='quiz' ? '즐겨찾기 복습' : title;
   $('subtitle').textContent = subtitle;
+  $('subtitle').hidden = !subtitle;
+  const activeView = view==='detail' ? (detailReturn==='saved'?'saved':'log') : view==='history-day'?'log':review?'saved':view;
   document.querySelectorAll('[data-view]').forEach(button => {
-    const active = button.dataset.view === (review?'saved':view);
+    const active = button.dataset.view === activeView;
     button.classList.toggle('active',active);
     button.setAttribute('aria-current',active?'page':'false');
   });
-  content.innerHTML = view==='quiz' ? quiz() : view==='saved' ? savedList() : history();
+  const views = {quiz, saved:savedList, log:history, 'history-day':historyDay, detail:questionDetail};
+  content.innerHTML = views[view]();
   stats();
   if (focus) content.querySelector(focus)?.focus();
 }
@@ -233,6 +263,7 @@ document.querySelector('nav').onclick = event => {
   render();
 };
 content.onchange = event => {
+  if (pending) return;
   if (event.target.id==='type') type = event.target.value;
   if (event.target.id==='mode') mode = event.target.value;
   const focus = '#'+event.target.id;
@@ -240,13 +271,24 @@ content.onchange = event => {
 };
 content.onclick = event => {
   const button = event.target.closest('button');
-  if (!button) return;
+  if (!button || pending) return;
   const id = queue[cursor];
   const {choice, action, category:pick, review:savedId} = button.dataset;
-  if (pick !== undefined) {
+  if (button.dataset.date !== undefined) {
+    historyDate = button.dataset.date;
+    view = 'history-day'; render('[data-action="history-back"]');
+  } else if (button.dataset.detail !== undefined) {
+    detailId = Number(button.dataset.detail);
+    detailReturn = view;
+    view = 'detail'; render('#detail-title');
+  } else if (action==='detail-back') {
+    view = detailReturn; render('[data-detail="'+detailId+'"]');
+  } else if (action==='history-back') {
+    view = 'log'; render('[data-date="'+historyDate+'"]');
+  } else if (pick !== undefined) {
     category = pick; reset(); render('[data-category="'+pick+'"]');
   } else if (savedId !== undefined) {
-    queue = [Number(savedId)]; cursor = 0; selected = null; answered = false; review = true; view = 'quiz'; render('#prompt');
+    queue = [Number(savedId)]; cursor = 0; selected = null; answered = false; review = true; answerStatus = ''; view = 'quiz'; render('#prompt');
   } else if (choice !== undefined && !answered) {
     selected = Number(choice); render('[data-choice="'+choice+'"]');
   } else if (action==='star') {
@@ -258,26 +300,45 @@ content.onclick = event => {
     data.saved = data.saved.includes(id) ? data.saved.filter(item=>item!==id) : [...data.saved,id];
     persist(); render('[data-action="star"]');
   } else if (action==='submit' && !answered && selected!==null) {
-    if (remote) return runRemote(async () => {
-      await saveChange({action:'answer', id:questionIds[id], correct:selected===0});
-      answered = true;
-      render();
-      return '#feedback';
-    }, '정답 저장 중…');
+    if (remote) return saveAnswer(id);
     answered = true;
     const today = dateKey();
     const day = data.days[today] ??= {answers:{},checked:false,goal:data.goal};
     if (!Object.hasOwn(day.answers,id)) day.answers[id] = selected===0;
     cachedSchedule = undefined;
     markDay(day); persist(); render('#feedback');
+  } else if (action==='retry-answer' && answerStatus==='failed') {
+    return saveAnswer(id);
   } else if (action==='back' || (action==='next' && review)) {
     reset(); view = 'saved'; render();
   } else if (action==='next') {
-    cursor++; selected = null; answered = false; render('#prompt');
+    cursor++; selected = null; answered = false; answerStatus = ''; render('#prompt');
   } else if (action==='reset') {
     reset(); render('#prompt');
   }
 };
+async function saveAnswer(id) {
+  const retrying = answered;
+  pending = true;
+  answered = true;
+  answerStatus = 'saving';
+  status.textContent = '';
+  render(retrying ? undefined : '#feedback');
+  const filters = content.querySelector('.filters');
+  if (filters) filters.inert = true;
+  $('goal').disabled = true;
+  try {
+    await saveChange({action:'answer', id:questionIds[id], correct:selected===0});
+    answerStatus = '';
+  } catch (error) {
+    answerStatus = 'failed';
+    answerError = error.message;
+  } finally {
+    pending = false;
+    $('goal').disabled = false;
+    render(answerStatus === 'failed' ? '[data-action="retry-answer"]' : undefined);
+  }
+}
 let displayedDate = dateKey();
 setInterval(() => {
   if (!pending && displayedDate !== dateKey()) { displayedDate = dateKey(); reset(); render(); }
