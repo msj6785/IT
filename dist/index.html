@@ -3,9 +3,8 @@
 <body>
 <aside class="sidebar"><a class="brand" href="./"><span>❯_</span> 인프라 드릴</a><p class="eyebrow">워크스페이스</p><nav aria-label="학습 메뉴"><button data-view="quiz" class="active"><i>▤</i> 문제 풀기</button><button data-view="saved"><i>☆</i> 즐겨찾기 <small id="saved-count">0</small></button><button data-view="log"><i>▦</i> 학습 기록</button></nav><button class="secondary" id="export" hidden>학습 기록 내보내기</button><div class="aside-footer"><span class="dot"></span> 이 브라우저에 자동 저장</div></aside>
 <main><header><div><p class="eyebrow accent">INFRASTRUCTURE PRACTICE</p><h1 id="page-title">문제 풀기</h1><p id="subtitle">인프라 기본 개념부터 명령어와 장애 로그까지 연습해 보세요.</p></div><span class="date" id="date"></span></header>
-<section id="session" class="card" hidden>
-<form id="login"><h2>학습 계정 로그인</h2><label>아이디 <input name="username" autocomplete="username" required></label><label>비밀번호 <input type="password" name="password" autocomplete="current-password" required></label><button class="primary">로그인</button></form>
-<div id="session-actions" hidden><button class="secondary" id="import-file">JSON 기록 가져오기</button> <input type="file" id="history-file" accept=".json,application/json" hidden><button class="secondary" id="import">이 브라우저의 기록 가져오기</button> <button class="secondary" id="logout">로그아웃</button></div>
+<section id="storage-tools" class="card" hidden>
+<div id="storage-actions"><button class="secondary" id="import-file">JSON 기록 가져오기</button> <input type="file" id="history-file" accept=".json,application/json" hidden><button class="secondary" id="import">이 브라우저의 기록 가져오기</button></div>
 <p id="storage-status" role="status"></p>
 </section><div class="workspace"><div id="content"></div><aside class="right"><section class="card goal"><div class="section-head"><h2>오늘의 목표</h2><span class="goal-icon">◈</span></div><div class="metric"><strong id="count">0</strong> <span id="total">/ 5 문제</span></div><progress aria-label="오늘의 목표 진행률" id="progress" value="0" max="5"></progress><p id="attendance"></p><label for="goal">하루 목표 변경</label><select id="goal"></select></section><section class="card weekly"><h2>최근 7일 출석</h2><div id="week" class="week"></div><p>목표를 달성한 날에 체크가 표시됩니다.</p></section><section class="card stats"><h2>오늘의 정답률</h2><div class="metric"><strong id="accuracy">—</strong></div><p id="correct">응답을 제출하면 집계됩니다.</p></section></aside></div></main>
 </body></html>

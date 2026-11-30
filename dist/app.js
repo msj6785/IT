@@ -9,9 +9,9 @@ const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;',
 const fresh = () => ({goal:5, saved:[], days:{}});
 let data = fresh();
 const remote = window.infraServerStorage === true;
-let questionIds = [], signedIn = false, pending = false;
+let questionIds = [], pending = false;
 const workspace = document.querySelector('.workspace');
-const session = $('session');
+const storageTools = $('storage-tools');
 const status = $('storage-status');
 
 try { data = JSON.parse(localStorage.getItem(key)) || fresh(); } catch {}
@@ -20,11 +20,7 @@ async function api(path, body) {
     method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
   };
   const response = await fetch('./api/' + path, config);
-  if (!response.ok) {
-    const error = new Error(response.status === 401 ? '아이디, 비밀번호 또는 로그인 상태를 확인하세요.' : '서버에 저장하지 못했습니다. 잠시 뒤 다시 시도하세요.');
-    error.status = response.status;
-    throw error;
-  }
+  if (!response.ok) throw new Error('학습 기록 서버에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요.');
   return response.json();
 }
 function convertState(state, getId) {
@@ -39,26 +35,19 @@ function loadRemote(state) {
   const ids = new Map(questionIds.map((id, index) => [id,index]));
   data = convertState(state, id => ids.get(id));
 }
-function showSession() {
-  $('login').hidden = signedIn;
-  $('session-actions').hidden = !signedIn;
-  workspace.hidden = !signedIn;
-  document.querySelector('nav').hidden = !signedIn;
-}
 async function runRemote(operation) {
   if (pending) return;
   pending = true;
   workspace.inert = true;
-  session.inert = true;
+  storageTools.inert = true;
   status.textContent = '';
   try { await operation(); }
   catch (error) {
-    if (error.status === 401) { signedIn = false; showSession(); }
     status.textContent = error.message;
   } finally {
     pending = false;
     workspace.inert = false;
-    session.inert = false;
+    storageTools.inert = false;
   }
 }
 async function saveChange(change) {
@@ -237,10 +226,11 @@ let displayedDate = dateKey();
 setInterval(() => {
   if (displayedDate !== dateKey()) { displayedDate = dateKey(); render(); }
 }, 15000);
-async function initializeSession() {
-  session.hidden = false;
+async function initializeStorage() {
+  storageTools.hidden = false;
+  workspace.hidden = true;
+  $('storage-actions').hidden = true;
   document.querySelector('.aside-footer').textContent = 'MariaDB에 학습 기록 저장';
-  showSession();
   await runRemote(async () => {
     const idsResponse = await fetch('./question-ids.json');
     if (!idsResponse.ok) throw new Error('문제 ID 목록을 불러오지 못했습니다.');
@@ -249,20 +239,12 @@ async function initializeSession() {
       questionIds = [];
       throw new Error('문제 목록과 ID 목록이 일치하지 않습니다.');
     }
-    try {
-      await enter();
-    } catch (error) {
-      if (error.status !== 401) throw error;
-    }
+    loadRemote(await api('state'));
+    $('goal').value = data.goal;
+    workspace.hidden = false;
+    $('storage-actions').hidden = false;
+    reset(); render();
   });
-}
-async function enter() {
-  loadRemote(await api('state'));
-  signedIn = true;
-  view = 'quiz';
-  $('goal').value = data.goal;
-  showSession();
-  reset(); render();
 }
 async function importHistory(local) {
   loadRemote(await api('import', convertState(local, index => questionIds[index])));
@@ -271,22 +253,6 @@ async function importHistory(local) {
   status.textContent = '브라우저 기록을 가져왔습니다.';
 }
 if (remote) {
-  const form = $('login');
-  form.onsubmit = event => {
-    event.preventDefault();
-    return runRemote(async () => {
-      if (!questionIds.length) throw new Error('페이지를 새로고침해 주세요.');
-      await api('login', Object.fromEntries(new FormData(form)));
-      form.reset();
-      await enter();
-    });
-  };
-  $('logout').onclick = () => runRemote(async () => {
-    await api('logout', {});
-    signedIn = false;
-    data = fresh();
-    showSession();
-  });
   $('import-file').onclick = () => $('history-file').click();
   $('history-file').onchange = event => {
     const file = event.target.files[0];
@@ -312,7 +278,7 @@ if (remote) {
     }
     await importHistory(local);
   });
-  initializeSession();
+  initializeStorage();
 } else {
   $('export').hidden = false;
   $('export').onclick = () => {

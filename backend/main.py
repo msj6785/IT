@@ -1,32 +1,20 @@
-import hashlib
-import hmac
 import json
 import os
-import time
 from contextlib import contextmanager
 from datetime import datetime
 from threading import Lock
 from zoneinfo import ZoneInfo
 
 import pymysql
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 ACCOUNT = os.environ["APP_USERNAME"]
-PASSWORD = os.environ["APP_PASSWORD"]
-SIGNING_KEY = os.environ["SESSION_SECRET"].encode()
-COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "true") == "true"
-SESSION_AGE = 7 * 24 * 3600
 with open(os.environ.get("QUESTION_IDS_FILE", "/app/question-ids.json"), encoding="utf-8") as source:
     QUESTION_IDS = set(json.load(source))
 schema_lock = Lock()
 schema_ready = False
-
-
-class Login(BaseModel):
-    username: str = Field(max_length=120)
-    password: str = Field(max_length=1024)
 
 
 class Change(BaseModel):
@@ -70,19 +58,6 @@ def initialize(cursor):
     ) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin""")
 
 
-def signature(expires):
-    material = f"{ACCOUNT}:{expires}:{hashlib.sha256(PASSWORD.encode()).hexdigest()}"
-    return hmac.new(SIGNING_KEY, material.encode(), hashlib.sha256).hexdigest()
-
-
-def require_session(request):
-    expires, _, signed = request.cookies.get("infra_session", "").partition(".")
-    if not expires.isascii() or not expires.isdecimal() or len(expires) > 12:
-        raise HTTPException(401, "로그인이 필요합니다.")
-    if int(expires) <= time.time() or not hmac.compare_digest(signature(expires).encode(), signed.encode()):
-        raise HTTPException(401, "로그인이 필요합니다.")
-
-
 @app.get("/api/health")
 def health():
     return {"ok": True}
@@ -101,23 +76,6 @@ def ready():
                         schema_ready = True
     except pymysql.MySQLError:
         raise HTTPException(503, "데이터베이스가 준비될 때까지 기다려 주세요.")
-    return {"ok": True}
-
-
-@app.post("/api/login")
-def login(credentials: Login, response: Response):
-    if not (hmac.compare_digest(credentials.username.encode(), ACCOUNT.encode())
-            & hmac.compare_digest(credentials.password.encode(), PASSWORD.encode())):
-        raise HTTPException(401, "아이디 또는 비밀번호를 확인하세요.")
-    expires = str(int(time.time()) + SESSION_AGE)
-    response.set_cookie("infra_session", expires + "." + signature(expires),
-                        max_age=SESSION_AGE, httponly=True, secure=COOKIE_SECURE, samesite="strict")
-    return {"ok": True}
-
-
-@app.post("/api/logout")
-def logout(response: Response):
-    response.delete_cookie("infra_session", httponly=True, secure=COOKIE_SECURE, samesite="strict")
     return {"ok": True}
 
 
@@ -190,8 +148,7 @@ def mutate(operation):
 
 
 @app.get("/api/state")
-def load(request: Request, response: Response):
-    require_session(request)
+def load(response: Response):
     response.headers["Cache-Control"] = "no-store"
     with database() as cursor:
         cursor.execute("SELECT payload FROM learning_state WHERE username = %s", (ACCOUNT,))
@@ -200,12 +157,10 @@ def load(request: Request, response: Response):
 
 
 @app.post("/api/state")
-def save(change: Change, request: Request):
-    require_session(request)
+def save(change: Change):
     return mutate(lambda state: change_state(state, change))
 
 
 @app.post("/api/import")
-def import_state(imported: State, request: Request):
-    require_session(request)
+def import_state(imported: State):
     return mutate(lambda state: merge_state(state, imported))

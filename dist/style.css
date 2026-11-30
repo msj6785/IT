@@ -3,5 +3,5 @@
 
 .response .source{display:inline-block;margin-top:5px;color:var(--green);font-size:13px;text-decoration:underline;text-underline-offset:3px}
 
-[hidden]{display:none!important}#session{margin-bottom:16px}#login{display:flex;align-items:end;gap:12px;flex-wrap:wrap}#login h2{flex-basis:100%}#login label{display:grid;gap:4px}#login input{background:#10161d;color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:8px;font:inherit}#login .primary{margin-left:0}#storage-status{margin:8px 0 0;color:var(--muted)}#storage-status:empty{display:none}
+[hidden]{display:none!important}#storage-tools{margin-bottom:16px}#storage-status{margin:8px 0 0;color:var(--muted)}#storage-status:empty{display:none}
 #export{margin-top:20px;text-align:left}

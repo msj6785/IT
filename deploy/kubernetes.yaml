@@ -60,6 +60,7 @@ spec:
     - metadata:
         name: data
       spec:
+        storageClassName: local-path
         accessModes: [ReadWriteOnce]
         resources:
           requests:
@@ -103,8 +104,6 @@ spec:
               value: infra_drill
             - name: DB_USER
               value: infra_drill
-            - name: COOKIE_SECURE
-              value: "true"
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -115,16 +114,6 @@ spec:
                 secretKeyRef:
                   name: infra-drill-config
                   key: APP_USERNAME
-            - name: APP_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: infra-drill-config
-                  key: APP_PASSWORD
-            - name: SESSION_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: infra-drill-config
-                  key: SESSION_SECRET
           readinessProbe:
             httpGet:
               path: /api/ready
@@ -141,11 +130,13 @@ kind: Service
 metadata:
   name: infra-drill-web
 spec:
+  type: NodePort
   selector:
     app: infra-drill-web
   ports:
     - port: 80
       targetPort: 8080
+      nodePort: 31708
 ---
 apiVersion: apps/v1
 kind: Deployment
