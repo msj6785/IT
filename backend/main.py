@@ -24,6 +24,7 @@ class Change(BaseModel):
     id: str = ""
     correct: bool = False
     saved: bool = False
+    review: bool = False
     reason: MistakeReason | None = None
     date: str = ""
     goal: int = Field(default=5, ge=5, le=50)
@@ -40,6 +41,7 @@ class State(BaseModel):
     goal: int = Field(ge=5, le=50)
     saved: list[str]
     excluded: list[str] = Field(default_factory=list)
+    reviewing: list[str] = Field(default_factory=list)
     days: dict[str, Day]
 
 
@@ -86,7 +88,7 @@ def ready():
 
 
 def empty():
-    return {"goal": 5, "saved": [], "excluded": [], "days": {}}
+    return {"goal": 5, "saved": [], "excluded": [], "reviewing": [], "days": {}}
 
 
 def normalize_goal(goal):
@@ -114,12 +116,26 @@ def change_state(state, change, today=None):
         if today in state["days"]:
             mark(state, state["days"][today])
         return
-    if change.id not in QUESTION_IDS or change.action not in {"answer", "star", "reason", "exclude"}:
+    if change.id not in QUESTION_IDS or change.action not in {"answer", "star", "reason", "exclude", "review"}:
         raise HTTPException(422, "유효한 문제와 동작을 지정하세요.")
     if change.action == "exclude":
         excluded = state.setdefault("excluded", [])
         if change.id not in excluded:
             excluded.append(change.id)
+        if change.id in state.get("reviewing", ()):
+            state["reviewing"].remove(change.id)
+        return
+    if change.action == "review":
+        day = state["days"].get(change.date)
+        if day is None or change.id not in day["answers"]:
+            raise HTTPException(422, "풀이가 기록된 문제에서만 복습 여부를 정할 수 있습니다.")
+        if change.id in state.get("excluded", ()):
+            raise HTTPException(409, "이미 출제에서 제외된 문제입니다.")
+        reviewing = state.setdefault("reviewing", [])
+        if change.review and change.id not in reviewing:
+            reviewing.append(change.id)
+        elif not change.review and change.id in reviewing:
+            reviewing.remove(change.id)
         return
     if change.action == "reason":
         day = state["days"].get(change.date)
@@ -150,6 +166,11 @@ def merge_state(state, imported):
     state["excluded"] = list(dict.fromkeys(state.get("excluded", []) + [
         item for item in incoming["excluded"] if item in QUESTION_IDS
     ]))
+    excluded = set(state["excluded"])
+    state["reviewing"] = list(dict.fromkeys(
+        item for item in state.get("reviewing", []) + incoming["reviewing"]
+        if item in QUESTION_IDS and item not in excluded
+    ))
     today = today_key()
     for date, source in incoming["days"].items():
         try:
@@ -201,11 +222,12 @@ def save(change: Change, compact: bool = False):
     today = today_key()
     state = mutate(lambda state: change_state(state, change, today))
     if compact:
-        date = change.date if change.action == "reason" else today
+        date = change.date if change.action in {"reason", "review"} else today
         return {
             "goal": state["goal"],
             "saved": state["saved"],
             "excluded": state.get("excluded", []),
+            "reviewing": state.get("reviewing", []),
             "date": date,
             "day": state["days"].get(date),
         }

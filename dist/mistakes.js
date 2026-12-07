@@ -33,14 +33,15 @@ function focusMistakes(reason) {
   const sources=new Set(examples.map(question=>question[10]));
   const subjects=new Set(examples.map(question=>question[1]));
   const types=reasonTypes[reason];
-  const today=dateKey(), schedule=scheduledReviews(today);
+  const today=dateKey(), plan=currentReviewPlan(today);
+  const {schedule}=plan;
   const score=id=>{
     const question=questions[id];
     return (types.includes(question[1])?8:0)+(sources.has(question[10])?6:0)+(subjects.has(question[1])?2:0)+(schedule.has(id)?1:0);
   };
   category='전체'; type='전체';
   reset();
-  queue=filteredQuestions().filter(id=>categoriesWithMistakes.has(questions[id][0])&&(schedule.get(id)??today)<=today)
+  queue=filteredQuestions().filter(id=>categoriesWithMistakes.has(questions[id][0])&&eligibleForQuiz(id,today,plan))
     .map(id=>({id,score:score(id)})).sort((a,b)=>b.score-a.score).slice(0,mode==='0'?20:Number(mode)).map(entry=>entry.id);
   view='quiz';
   guidedReason=reason;
