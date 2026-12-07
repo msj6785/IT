@@ -13,6 +13,7 @@ const weekdayName = new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',weekd
 const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const fresh = () => ({goal:5, saved:[], days:{}});
 let data = fresh();
+let excludedQuestions = new Set();
 const remote = window.infraServerStorage === true;
 let questionIds = [], pending = false;
 let questionIndex = new Map();
@@ -22,11 +23,13 @@ const status = $('storage-status');
 
 try { data = JSON.parse(localStorage.getItem(key)) || fresh(); } catch {}
 data.goal = normalizeGoal(data.goal);
+excludedQuestions = new Set(data.excluded ?? []);
 async function fetchJson(url, options) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
     const response = await fetch(url, {...options, signal:controller.signal});
+    if (response.status === 409) throw new Error('이미 출제에서 제외된 문제입니다. 다른 문제로 이동하거나 새로고침하세요.');
     if (!response.ok) throw new Error('서버가 응답하지 못했습니다. 잠시 뒤 다시 시도하세요.');
     return await response.json();
   } catch (error) {
@@ -52,6 +55,7 @@ function decodeDay(day) {
 function loadRemote(state) {
   data.goal = normalizeGoal(state.goal);
   data.saved = state.saved.map(id => questionIndex.get(id)).filter(id => id !== undefined);
+  excludedQuestions = new Set((state.excluded ?? []).map(id => questionIndex.get(id)).filter(id => id !== undefined));
   if (state.days) {
     data.days = Object.fromEntries(Object.entries(state.days).map(([date, day]) => [date, decodeDay(day)]));
   } else if (state.day) {
@@ -88,15 +92,16 @@ function scheduledReviews(today) {
   return cachedSchedule.value;
 }
 function persist() {
+  data.excluded = [...excludedQuestions];
   try { localStorage.setItem(key, JSON.stringify(data)); }
   catch { document.querySelector('.aside-footer').textContent = '브라우저 저장 공간을 사용할 수 없습니다.'; }
 }
 let view = 'quiz', category = '전체', type = '전체', mode = '0';
 let queue = [], cursor = 0, selected = null, answered = false, review = false;
 let answerStatus = '', answerError = '', recordedAnswerDate = '', guidedReason = '';
-let historyDate = '', detailId = null, detailReturn = 'saved';
+let historyDate = '', historyReturn = 'log', detailId = null, detailReturn = 'saved';
 const content = $('content');
-const titles = {quiz:['문제 풀기','인프라 기본 개념부터 명령어와 장애 로그까지 연습해 보세요.'],saved:['즐겨찾기','저장한 문제를 다시 풀어보세요.'],log:['학습 기록','한국 시간 기준으로 일일 학습과 출석을 확인하세요.'], 'history-day':['풀이 내역','문제 제목을 눌러 해설을 확인하세요.'], detail:['문제 해설',''], mistakes:['오답 복습','틀린 이유에 맞는 문제를 다시 연습하세요.']};
+const titles = {quiz:['문제 풀기','인프라 기본 개념부터 명령어와 장애 로그까지 연습해 보세요.'],saved:['즐겨찾기','저장한 문제를 다시 풀어보세요.'],log:['학습 기록','한국 시간 기준으로 일일 학습과 출석을 확인하세요.'], 'history-day':['풀이 내역','문제 제목을 눌러 해설을 확인하세요.'], detail:['문제 해설',''], mistakes:['오답 복습','틀린 이유에 맞는 문제를 다시 연습하세요.'], attendance:['전체 출석','일일 목표를 달성한 날짜를 확인하세요.']};
 const currentDay = () => data.days[dateKey()] || {answers:{}, checked:false, goal:data.goal};
 function stats() {
   const today = dateKey();
@@ -148,7 +153,7 @@ $('goal').onchange = event => {
 };
 function filteredQuestions() {
   return questions.map((_, id) => id).filter(id =>
-    activeQuestion(id) && (category === '전체' || questions[id][0] === category) &&
+    activeQuestion(id) && !excludedQuestions.has(id) && (category === '전체' || questions[id][0] === category) &&
     (type === '전체' || questions[id][1] === type)
   );
 }
@@ -202,7 +207,7 @@ function quiz() {
     ? '<button class="primary" disabled>저장 중…</button>'
     : answerStatus === 'failed' ? '<button class="primary" data-action="retry-answer">저장 다시 시도</button>'
     : '<button class="primary" data-action="next">'+(review?'복습 완료':cursor+1===queue.length?'결과 보기':'다음 문제 →')+'</button>';
-  return top+'<section class="card question"><div class="question-top"><div><span class="pill mint">'+cat+'</span><span class="pill">'+tag+'</span></div><span class="counter">'+(review?'즐겨찾기 복습':(!answered && nextReview?'복습 · ':'')+'문제 '+(cursor+1)+' / '+queue.length)+'</span><button class="star '+(saved?'on':'')+'" data-action="star" aria-pressed="'+saved+'" aria-label="'+(saved?'즐겨찾기 해제':'즐겨찾기 추가')+'">'+(saved?'★':'☆')+'</button></div><h2 id="prompt" tabindex="-1">'+escape(prompt)+'</h2>'+(code?'<pre><code>'+escape(code)+'</code></pre>':'')+'<div class="options" aria-label="선택지">'+choiceButtons+'</div>'+(answered?'<div class="response" id="feedback" tabindex="-1"><strong class="'+(selected===0?'good':'bad')+'">'+(selected===0?'✓ 정답입니다':'오답입니다')+'</strong><p><b>정답</b> · '+escape(correct)+'</p><p>'+escape(explanation)+'</p><p><b>확인 방법</b> · '+escape(check)+'</p><a class="source" href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">공식 문서 보기 ↗</a><p role="status">'+reviewInfo+'</p>'+(answerStatus?'':reasonControls(id, recordedAnswerDate))+'</div>':'')+'<div class="actions">'+(review?'<button class="secondary" data-action="back">즐겨찾기로</button>':'')+(answered?answerAction:'<button class="primary" data-action="submit" '+(selected===null?'disabled':'')+'>정답 확인</button>')+'</div></section>';
+  return top+'<section class="card question"><div class="question-top"><div><span class="pill mint">'+cat+'</span><span class="pill">'+tag+'</span></div><span class="counter">'+(review?'즐겨찾기 복습':(!answered && nextReview?'복습 · ':'')+'문제 '+(cursor+1)+' / '+queue.length)+'</span><button class="star '+(saved?'on':'')+'" data-action="star" aria-pressed="'+saved+'" aria-label="'+(saved?'즐겨찾기 해제':'즐겨찾기 추가')+'">'+(saved?'★':'☆')+'</button></div><h2 id="prompt" tabindex="-1">'+escape(prompt)+'</h2>'+(code?'<pre><code>'+escape(code)+'</code></pre>':'')+'<div class="options" aria-label="선택지">'+choiceButtons+'</div>'+(answered?'<div class="response" id="feedback" tabindex="-1"><strong class="'+(selected===0?'good':'bad')+'">'+(selected===0?'✓ 정답입니다':'오답입니다')+'</strong><p><b>정답</b> · '+escape(correct)+'</p><p>'+escape(explanation)+'</p><p><b>확인 방법</b> · '+escape(check)+'</p><a class="source" href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">공식 문서 보기 ↗</a><p role="status">'+reviewInfo+'</p>'+(answerStatus?'':reasonControls(id, recordedAnswerDate))+'</div>':'')+'<div class="actions"><button class="secondary" data-action="exclude">이 문제 출제 제외</button>'+(review?'<button class="secondary" data-action="back">즐겨찾기로</button>':'')+(answered?answerAction:'<button class="primary" data-action="submit" '+(selected===null?'disabled':'')+'>정답 확인</button>')+'</div></section>';
 }
 function questionLink(id) {
   const [cat, tag, prompt] = questions[id];
@@ -214,7 +219,7 @@ function savedList() {
   const schedule = scheduledReviews(today);
   return '<section class="card"><h2>저장한 문제 · '+saved.length+'개</h2>'+(saved.map(id => {
     const next = schedule.get(id);
-    const action = next > today ? '<span class="pill">복습 '+next+'</span>' : '<button class="secondary" data-review="'+id+'">다시 풀기</button>';
+    const action = excludedQuestions.has(id) ? '<span class="pill">출제 제외</span>' : next > today ? '<span class="pill">복습 '+next+'</span>' : '<button class="secondary" data-review="'+id+'">다시 풀기</button>';
     return '<div class="list-row">'+questionLink(id)+action+'</div>';
   }).join('') || '<p class="empty">문제 카드의 별을 누르면 이곳에 저장됩니다.</p>')+'</section>';
 }
@@ -223,6 +228,12 @@ function history() {
     const day = data.days[date], answers = Object.values(day.answers);
     return '<div class="list-row"><div><button class="question-link" data-date="'+escape(date)+'">'+escape(date)+'</button><p>'+answers.length+'문제 풀이 · '+answers.filter(Boolean).length+'문제 정답</p></div><span class="pill '+(day.checked?'mint':'')+'">'+(day.checked?'✓ 출석 완료':'목표 '+day.goal+'문제')+'</span></div>';
   }).join('') || '<p class="empty">문제를 풀면 날짜별 기록이 표시됩니다.</p>')+'</section>';
+}
+function attendanceHistory() {
+  const days = Object.entries(data.days).filter(([,day]) => day.checked).sort(([a],[b]) => b.localeCompare(a));
+  return '<section class="card"><h2>총 '+days.length+'일 출석</h2>'
+    +(days.map(([date,day]) => '<div class="list-row"><div><button class="question-link" data-date="'+escape(date)+'">'+escape(date)+'</button><p>목표 '+day.goal+'문제 · '+Object.keys(day.answers).length+'문제 풀이</p></div><span class="pill mint">✓ 출석 완료</span></div>').join('')
+      || '<p class="empty">일일 목표를 달성하면 이곳에 출석 날짜가 표시됩니다.</p>')+'</section>';
 }
 function historyDay() {
   const day = data.days[historyDate];
@@ -248,13 +259,13 @@ function render(focus) {
   $('page-title').textContent = review && view==='quiz' ? '즐겨찾기 복습' : title;
   $('subtitle').textContent = subtitle;
   $('subtitle').hidden = !subtitle;
-  const activeView = view==='detail' ? (detailReturn==='saved'?'saved':'log') : view==='history-day'?'log':guidedReason?'mistakes':review?'saved':view;
+  const activeView = view==='detail' ? (detailReturn==='saved'?'saved':historyReturn) : view==='history-day'?historyReturn:guidedReason?'mistakes':review?'saved':view;
   document.querySelectorAll('[data-view]').forEach(button => {
     const active = button.dataset.view === activeView;
     button.classList.toggle('active',active);
     button.setAttribute('aria-current',active?'page':'false');
   });
-  const views = {quiz, saved:savedList, log:history, 'history-day':historyDay, detail:questionDetail, mistakes:mistakeReview};
+  const views = {quiz, saved:savedList, log:history, 'history-day':historyDay, detail:questionDetail, mistakes:mistakeReview, attendance:attendanceHistory};
   content.innerHTML = views[view]();
   stats();
   if (focus) content.querySelector(focus)?.focus();
@@ -295,6 +306,7 @@ content.onclick = event => {
     (day.reasons ??= {})[reasonId] = reason;
     persist(); render('[data-reason="'+reason+'"]');
   } else if (button.dataset.date !== undefined) {
+    historyReturn = view;
     historyDate = button.dataset.date;
     view = 'history-day'; render('[data-action="history-back"]');
   } else if (button.dataset.detail !== undefined) {
@@ -304,10 +316,11 @@ content.onclick = event => {
   } else if (action==='detail-back') {
     view = detailReturn; render('[data-detail="'+detailId+'"]');
   } else if (action==='history-back') {
-    view = 'log'; render('[data-date="'+historyDate+'"]');
+    view = historyReturn; render('[data-date="'+historyDate+'"]');
   } else if (pick !== undefined) {
     category = pick; reset(); render('[data-category="'+pick+'"]');
   } else if (savedId !== undefined) {
+    if (excludedQuestions.has(Number(savedId))) return;
     queue = [Number(savedId)]; cursor = 0; selected = null; answered = false; review = true; answerStatus = ''; view = 'quiz'; render('#prompt');
   } else if (choice !== undefined && !answered) {
     selected = Number(choice); render('[data-choice="'+choice+'"]');
@@ -319,6 +332,26 @@ content.onclick = event => {
     });
     data.saved = data.saved.includes(id) ? data.saved.filter(item=>item!==id) : [...data.saved,id];
     persist(); render('[data-action="star"]');
+  } else if (action==='exclude') {
+    if (id === undefined || excludedQuestions.has(id)) return;
+    const advance = () => {
+      if (review) {
+        reset(); view = 'saved';
+        render();
+        return '[data-detail="'+id+'"]';
+      }
+      queue = queue.filter((item, index) => index < cursor || !excludedQuestions.has(item));
+      selected = null; answered = false; answerStatus = ''; recordedAnswerDate = '';
+      render();
+      return '#prompt';
+    };
+    if (remote) return runRemote(async () => {
+      await saveChange({action:'exclude', id:questionIds[id]});
+      return advance();
+    }, '출제 제외 저장 중…');
+    excludedQuestions.add(id);
+    persist();
+    content.querySelector(advance())?.focus();
   } else if (action==='submit' && !answered && selected!==null) {
     if (remote) return saveAnswer(id);
     answered = true;
@@ -333,7 +366,9 @@ content.onclick = event => {
   } else if (action==='back' || (action==='next' && review)) {
     reset(); view = 'saved'; render();
   } else if (action==='next') {
-    cursor++; selected = null; answered = false; answerStatus = ''; render('#prompt');
+    cursor++;
+    while (cursor < queue.length && excludedQuestions.has(queue[cursor])) cursor++;
+    selected = null; answered = false; answerStatus = ''; render('#prompt');
   } else if (action==='reset') {
     reset(); render('#prompt');
   }

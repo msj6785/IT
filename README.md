@@ -24,8 +24,8 @@ Git 저장소 루트에서 실행합니다. 이미지 주소와 태그를 변경
 ```bash
 REGISTRY=harbor.lab.local:30772
 IMAGE="$REGISTRY/ocl-project"
-WEB_TAG=1.7.1
-API_TAG=1.7.0
+WEB_TAG=1.8.0
+API_TAG=1.8.0
 
 podman login "$REGISTRY" &&
 podman build -f deploy/frontend.Dockerfile -t "$IMAGE/infra-drill-web:$WEB_TAG" . &&
@@ -102,3 +102,5 @@ APK는 `app/build/outputs/apk/debug/app-debug.apk`에 생성됩니다. APK를 �
 ## 오답 복습
 
 오답 해설이나 날짜별 풀이 내역에서 틀린 이유를 선택하면 오답 복습에서 같은 분야의 문제를 추천합니다. 온라인에서는 오답 이유가 MariaDB에 저장됩니다.
+
+**전체 출석**에서는 일일 목표를 달성한 모든 날짜와 총 출석일을 확인할 수 있습니다. 문제 풀이 중 **이 문제 출제 제외**를 누르면 해당 문제를 다시 출제하지 않습니다. 기존 풀이 기록과 즐겨찾기 해설은 열람할 수 있습니다.

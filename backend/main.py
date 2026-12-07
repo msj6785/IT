@@ -39,6 +39,7 @@ class Day(BaseModel):
 class State(BaseModel):
     goal: int = Field(ge=5, le=50)
     saved: list[str]
+    excluded: list[str] = Field(default_factory=list)
     days: dict[str, Day]
 
 
@@ -85,7 +86,7 @@ def ready():
 
 
 def empty():
-    return {"goal": 5, "saved": [], "days": {}}
+    return {"goal": 5, "saved": [], "excluded": [], "days": {}}
 
 
 def normalize_goal(goal):
@@ -113,8 +114,13 @@ def change_state(state, change, today=None):
         if today in state["days"]:
             mark(state, state["days"][today])
         return
-    if change.id not in QUESTION_IDS or change.action not in {"answer", "star", "reason"}:
+    if change.id not in QUESTION_IDS or change.action not in {"answer", "star", "reason", "exclude"}:
         raise HTTPException(422, "유효한 문제와 동작을 지정하세요.")
+    if change.action == "exclude":
+        excluded = state.setdefault("excluded", [])
+        if change.id not in excluded:
+            excluded.append(change.id)
+        return
     if change.action == "reason":
         day = state["days"].get(change.date)
         if day is None or day["answers"].get(change.id) is not False or change.reason is None:
@@ -127,6 +133,8 @@ def change_state(state, change, today=None):
         elif not change.saved and change.id in state["saved"]:
             state["saved"].remove(change.id)
         return
+    if change.id in state.get("excluded", ()):
+        raise HTTPException(409, "이미 출제에서 제외된 문제입니다.")
     day = state["days"].setdefault(today, {"answers": {}, "checked": False, "goal": state["goal"]})
     day["answers"].setdefault(change.id, change.correct)
     mark(state, day)
@@ -139,7 +147,10 @@ def merge_state(state, imported):
     state["saved"] = list(dict.fromkeys(state["saved"] + [
         item for item in incoming["saved"] if item in QUESTION_IDS
     ]))
-    today = datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
+    state["excluded"] = list(dict.fromkeys(state.get("excluded", []) + [
+        item for item in incoming["excluded"] if item in QUESTION_IDS
+    ]))
+    today = today_key()
     for date, source in incoming["days"].items():
         try:
             parsed = datetime.strptime(date, "%Y-%m-%d").date()
@@ -194,6 +205,7 @@ def save(change: Change, compact: bool = False):
         return {
             "goal": state["goal"],
             "saved": state["saved"],
+            "excluded": state.get("excluded", []),
             "date": date,
             "day": state["days"].get(date),
         }
