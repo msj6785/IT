@@ -118,7 +118,6 @@ function stats() {
   const today = dateKey();
   const day = currentDay();
   const answers = Object.values(day.answers);
-  const correct = answers.filter(Boolean).length;
   const target = day.checked ? day.goal : data.goal;
   $('date').textContent = longDate.format();
   $('saved-count').textContent = data.saved.filter(activeQuestion).length;
@@ -127,8 +126,6 @@ function stats() {
   $('progress').max = target;
   $('progress').value = answers.length;
   $('attendance').textContent = day.checked ? '✓ 출석 완료' : '서로 다른 문제를 ' + Math.max(0,target - answers.length) + '개 더 풀면 출석합니다.';
-  $('accuracy').textContent = answers.length ? Math.round(correct / answers.length * 100) + '%' : '—';
-  $('correct').textContent = answers.length ? '첫 제출 기준 ' + correct + ' / ' + answers.length + ' 정답' : '응답을 제출하면 집계됩니다.';
   $('week').innerHTML = Array.from({length:7}, (_, index) => {
     const date = new Date(today + 'T12:00:00+09:00');
     date.setUTCDate(date.getUTCDate() - 6 + index);

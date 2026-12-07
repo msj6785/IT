@@ -24,7 +24,7 @@ Git 저장소 루트에서 실행합니다. 이미지 주소와 태그를 변경
 ```bash
 REGISTRY=harbor.lab.local:30772
 IMAGE="$REGISTRY/ocl-project"
-WEB_TAG=1.9.1
+WEB_TAG=1.9.2
 API_TAG=1.9.0
 
 podman login "$REGISTRY" &&
