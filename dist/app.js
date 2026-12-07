@@ -246,13 +246,14 @@ function questionDetail() {
   const [cat, tag, prompt, correct, wrongA, wrongB, explanation, check, code, wrongC, source] = questions[detailId];
   const choices = [correct, wrongA, wrongB, wrongC];
   const options = choiceOrder[detailId].map((choice, index) => '<li class="option '+(choice===0?'good':'')+'"><b>'+('ABCD'[index])+'</b>'+escape(choices[choice])+(choice===0?' <span class="pill mint">정답</span>':'')+'</li>').join('');
-  const next = scheduledReviews(dateKey()).get(detailId);
+  const excluded = excludedQuestions.has(detailId);
+  const next = excluded ? undefined : scheduledReviews(dateKey()).get(detailId);
   return '<section class="card question"><button class="secondary" data-action="detail-back">← '+(detailReturn==='saved'?'즐겨찾기':'풀이 내역')+'</button>'
     +'<div class="review-list-title"><span class="pill mint">'+cat+'</span><span class="pill">'+tag+'</span></div><h2 id="detail-title" tabindex="-1">'+escape(prompt)+'</h2>'
     +(code?'<pre><code>'+escape(code)+'</code></pre>':'')+'<ul class="options detail-options">'+options+'</ul>'
     +'<div class="response"><p>'+escape(explanation)+'</p><p><b>확인 방법</b> · '+escape(check)+'</p>'
     +'<a class="source" href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">공식 문서 보기 ↗</a>'
-    +(next?'<p><b>복습 예정일</b> · '+escape(next)+'</p>':'')+(detailReturn==='history-day'?reasonControls(detailId,historyDate):'')+'</div></section>';
+    +(excluded?'<p>출제 제외</p>':next?'<p><b>복습 예정일</b> · '+escape(next)+'</p>':'')+(detailReturn==='history-day'?reasonControls(detailId,historyDate):'')+'</div></section>';
 }
 function render(focus) {
   const [title,subtitle] = titles[view];
