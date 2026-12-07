@@ -215,7 +215,7 @@ function quiz() {
   }).join('');
   const reviewInfo = answerStatus === 'saving' ? '풀이 기록 저장 중…'
     : answerStatus === 'failed' ? escape(answerError)
-    : nextReview ? '<b>다음 복습일</b> · '+escape(nextReview) : '자동 복습에 포함되지 않았습니다.';
+    : nextReview ? '<b>다음 복습일</b> · '+escape(nextReview) : '';
   const afterAnswer = answered && !answerStatus && recordedAnswerDate
     ? '<div class="tabs mistake-reasons" role="group" aria-label="복습 여부">'
       +'<button class="tab '+(reviewingQuestions.has(id)?'active':'')+'" data-review-choice="yes" aria-pressed="'+reviewingQuestions.has(id)+'">복습하기</button>'
@@ -226,7 +226,7 @@ function quiz() {
     ? '<button class="primary" disabled>저장 중…</button>'
     : answerStatus === 'failed' ? '<button class="primary" data-action="retry-answer">저장 다시 시도</button>'
     : '<button class="primary" data-action="next">'+(review?'복습 완료':cursor+1===queue.length?'결과 보기':'다음 문제 →')+'</button>';
-  return top+'<section class="card question"><div class="question-top"><div><span class="pill mint">'+cat+'</span><span class="pill">'+tag+'</span></div><span class="counter">'+(review?'즐겨찾기 복습':(!answered && nextReview?'복습 · ':'')+'문제 '+(cursor+1)+' / '+queue.length)+'</span><button class="star '+(saved?'on':'')+'" data-action="star" aria-pressed="'+saved+'" aria-label="'+(saved?'즐겨찾기 해제':'즐겨찾기 추가')+'">'+(saved?'★':'☆')+'</button></div><h2 id="prompt" tabindex="-1">'+escape(prompt)+'</h2>'+(code?'<pre><code>'+escape(code)+'</code></pre>':'')+'<div class="options" aria-label="선택지">'+choiceButtons+'</div>'+(answered?'<div class="response" id="feedback" tabindex="-1"><strong class="'+(selected===0?'good':'bad')+'">'+(selected===0?'✓ 정답입니다':'오답입니다')+'</strong><p><b>정답</b> · '+escape(correct)+'</p><p>'+escape(explanation)+'</p><p><b>확인 방법</b> · '+escape(check)+'</p><a class="source" href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">공식 문서 보기 ↗</a><p role="status">'+reviewInfo+'</p>'+afterAnswer+(answerStatus?'':reasonControls(id, recordedAnswerDate))+'</div>':'')+'<div class="actions">'+(review?'<button class="secondary" data-action="back">즐겨찾기로</button>':'')+(answered?answerAction:'<button class="primary" data-action="submit" '+(selected===null?'disabled':'')+'>정답 확인</button>')+'</div></section>';
+  return top+'<section class="card question"><div class="question-top"><div><span class="pill mint">'+cat+'</span><span class="pill">'+tag+'</span></div><span class="counter">'+(review?'즐겨찾기 복습':(!answered && nextReview?'복습 · ':'')+'문제 '+(cursor+1)+' / '+queue.length)+'</span><button class="star '+(saved?'on':'')+'" data-action="star" aria-pressed="'+saved+'" aria-label="'+(saved?'즐겨찾기 해제':'즐겨찾기 추가')+'">'+(saved?'★':'☆')+'</button></div><h2 id="prompt" tabindex="-1">'+escape(prompt)+'</h2>'+(code?'<pre><code>'+escape(code)+'</code></pre>':'')+'<div class="options" aria-label="선택지">'+choiceButtons+'</div>'+(answered?'<div class="response" id="feedback" tabindex="-1"><strong class="'+(selected===0?'good':'bad')+'">'+(selected===0?'✓ 정답입니다':'오답입니다')+'</strong><p><b>정답</b> · '+escape(correct)+'</p><p>'+escape(explanation)+'</p><p><b>확인 방법</b> · '+escape(check)+'</p><a class="source" href="'+escape(source)+'" target="_blank" rel="noopener noreferrer">공식 문서 보기 ↗</a>'+(reviewInfo?'<p role="status">'+reviewInfo+'</p>':'')+afterAnswer+'</div>':'')+'<div class="actions">'+(review?'<button class="secondary" data-action="back">즐겨찾기로</button>':'')+(answered?answerAction:'<button class="primary" data-action="submit" '+(selected===null?'disabled':'')+'>정답 확인</button>')+'</div></section>';
 }
 function questionLink(id) {
   const [cat, tag, prompt] = questions[id];
@@ -313,10 +313,10 @@ content.onclick = event => {
     focusMistakes(button.dataset.mistakeReview);
   } else if (action==='mistake-back') {
     reset(); view = 'mistakes'; render();
-  } else if (button.dataset.reason !== undefined) {
+  } else if (button.dataset.reason !== undefined && view==='detail' && detailReturn==='history-day') {
     const reason = button.dataset.reason;
-    const reasonId = view==='detail' ? detailId : id;
-    const date = view==='detail' ? historyDate : recordedAnswerDate;
+    const reasonId = detailId;
+    const date = historyDate;
     if (remote) return runRemote(async () => {
       await saveChange({action:'reason',id:questionIds[reasonId],reason,date});
       render();
