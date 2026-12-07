@@ -9,4 +9,4 @@ images:
     newTag: "1.8.0"
   - name: infra-drill-web
     newName: harbor.lab.local:30772/ocl-project/infra-drill-web
-    newTag: "1.8.0"
+    newTag: "1.8.1"
